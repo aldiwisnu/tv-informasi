@@ -1,6 +1,6 @@
 {
-  "version": 2,
-  "updatedAt": "2026-12-08T09:52:00.000Z",
+  "version": 3,
+  "updatedAt": "2026-12-08T11:52:58.838Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -9,8 +9,8 @@
     "githubRepoUrl": "https://github.com/aldiwisnu/tv-informasi",
     "layout": {
       "headerHeight": 10,
-      "mainHeight": 82,
-      "footerHeight": 8,
+      "mainHeight": 84,
+      "footerHeight": 6,
       "leftColumnWidth": 40,
       "rightColumnWidth": 60
     },
@@ -21,16 +21,38 @@
       "hideCompleted": false,
       "mergeMultiLeader": true,
       "openEndedDurationMinutes": 120,
-      "cycleScopes": ["today", "tomorrow", "next_week"]
+      "cycleScopes": [
+        "today",
+        "tomorrow",
+        "next_week"
+      ]
     },
     "displayModes": {
       "alwaysShowMainDashboard": true,
-      "dashboard": { "enabled": true, "duration": 60 },
-      "news_fullscreen": { "enabled": true, "duration": 20 },
-      "achievement_fullscreen": { "enabled": true, "duration": 15 },
-      "poster_fullscreen": { "enabled": true, "duration": 15 },
-      "video_fullscreen": { "enabled": false, "duration": 45 },
-      "priority_announcement": { "enabled": true, "duration": 18 }
+      "dashboard": {
+        "enabled": true,
+        "duration": 60
+      },
+      "news_fullscreen": {
+        "enabled": true,
+        "duration": 20
+      },
+      "achievement_fullscreen": {
+        "enabled": true,
+        "duration": 15
+      },
+      "poster_fullscreen": {
+        "enabled": true,
+        "duration": 15
+      },
+      "video_fullscreen": {
+        "enabled": false,
+        "duration": 45
+      },
+      "priority_announcement": {
+        "enabled": true,
+        "duration": 18
+      }
     },
     "ticker": {
       "speedSeconds": 38,
@@ -56,7 +78,11 @@
       "endTime": "09:30",
       "title": "[DEMO] Rapat Koordinasi Pimpinan & Evaluasi Kinerja Semester Ganjil",
       "location": "Ruang Rapat Rektorat Lantai 4",
-      "leaders": ["Rektor", "Wakil Rektor I", "Wakil Rektor II"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor I",
+        "Wakil Rektor II"
+      ],
       "category": "Rapat Pimpinan",
       "priority": "high",
       "published": true,
@@ -71,7 +97,10 @@
       "endTime": "11:30",
       "title": "[DEMO] Peninjauan Laboratorium Smart Grid & Energi Terbarukan",
       "location": "Gedung Laboratorium FKET Lantai 2",
-      "leaders": ["Wakil Rektor I", "Wakil Rektor IV"],
+      "leaders": [
+        "Wakil Rektor I",
+        "Wakil Rektor IV"
+      ],
       "category": "Kunjungan Internal",
       "priority": "normal",
       "published": true,
@@ -86,7 +115,9 @@
       "endTime": "15:00",
       "title": "[DEMO] Audiensi Kerja Sama Riset Industri Ketenagalistrikan",
       "location": "Ruang Nusantara Lantai 3",
-      "leaders": ["Wakil Rektor IV"],
+      "leaders": [
+        "Wakil Rektor IV"
+      ],
       "category": "Kerja Sama",
       "priority": "high",
       "published": true,
@@ -101,7 +132,10 @@
       "endTime": "17:30",
       "title": "[DEMO] Rapat Senat & Penetapan Program Transformasi Digital Kampus",
       "location": "Ruang Rapat Utama Lantai 4 Menara PLN",
-      "leaders": ["Rektor", "Wakil Rektor I"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor I"
+      ],
       "category": "Rapat Pimpinan",
       "priority": "urgent",
       "published": true,
@@ -116,7 +150,9 @@
       "endTime": "17:15",
       "title": "[DEMO] Pembinaan Organisasi Kemahasiswaan & Persiapan Kompetisi Nasional",
       "location": "Ruang Pembinaan Kemahasiswaan Lantai 2",
-      "leaders": ["Wakil Rektor III"],
+      "leaders": [
+        "Wakil Rektor III"
+      ],
       "category": "Kemahasiswaan",
       "priority": "high",
       "published": true,
@@ -131,7 +167,9 @@
       "endTime": "18:00",
       "title": "[DEMO] Review Anggaran Pengadaan Sarana Laboratorium 2027",
       "location": "Ruang Rapat Keuangan Lantai 3",
-      "leaders": ["Wakil Rektor II"],
+      "leaders": [
+        "Wakil Rektor II"
+      ],
       "category": "Keuangan & SDM",
       "priority": "high",
       "published": true,
@@ -146,7 +184,11 @@
       "endTime": "20:00",
       "title": "[DEMO] Forum Diskusi Publikasi Ilmiah & Akreditasi Internasional",
       "location": "Auditorium Lantai 12 Menara PLN",
-      "leaders": ["Rektor", "Wakil Rektor I", "Wakil Rektor IV"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor I",
+        "Wakil Rektor IV"
+      ],
       "category": "Akademik",
       "priority": "normal",
       "published": true,
@@ -161,7 +203,10 @@
       "endTime": "",
       "title": "[DEMO] Ramah Tamah & Penyambutan Delegasi Mitra Industri Energi",
       "location": "Executive Lounge Menara PLN",
-      "leaders": ["Rektor", "Wakil Rektor IV"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor IV"
+      ],
       "category": "Protokoler",
       "priority": "normal",
       "published": true,
@@ -176,7 +221,9 @@
       "endTime": "18:30",
       "title": "[DEMO] Rapat Teknis Renovasi Area Parkir Kampus (Dijadwalkan Ulang)",
       "location": "Ruang Rapat Umum Lantai 2",
-      "leaders": ["Wakil Rektor II"],
+      "leaders": [
+        "Wakil Rektor II"
+      ],
       "category": "Sarana Prasarana",
       "priority": "normal",
       "published": true,
@@ -191,7 +238,13 @@
       "endTime": "11:00",
       "title": "[DEMO] Sidang Terbuka & Orasi Ilmiah Transisi Energi Berkelanjutan",
       "location": "Auditorium Lantai 12 Menara PLN",
-      "leaders": ["Rektor", "Wakil Rektor I", "Wakil Rektor II", "Wakil Rektor III", "Wakil Rektor IV"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor I",
+        "Wakil Rektor II",
+        "Wakil Rektor III",
+        "Wakil Rektor IV"
+      ],
       "category": "Seremonial",
       "priority": "urgent",
       "published": true,
@@ -206,7 +259,9 @@
       "endTime": "15:00",
       "title": "[DEMO] Evaluasi Kurikulum Merdeka Belajar & Magang Industri",
       "location": "Ruang Rapat Akademik Lantai 3",
-      "leaders": ["Wakil Rektor I"],
+      "leaders": [
+        "Wakil Rektor I"
+      ],
       "category": "Akademik",
       "priority": "normal",
       "published": true,
@@ -221,7 +276,9 @@
       "endTime": "16:00",
       "title": "[DEMO] Koordinasi Penyaluran Beasiswa Mahasiswa Berprestasi",
       "location": "Ruang Rapat Kemahasiswaan Lantai 2",
-      "leaders": ["Wakil Rektor III"],
+      "leaders": [
+        "Wakil Rektor III"
+      ],
       "category": "Kemahasiswaan",
       "priority": "normal",
       "published": true,
@@ -236,7 +293,11 @@
       "endTime": "11:30",
       "title": "[DEMO] Rapat Kerja Tahunan & Rencana Strategis ITPLN 2027",
       "location": "Auditorium Utama Menara PLN",
-      "leaders": ["Rektor", "Wakil Rektor I", "Wakil Rektor II"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor I",
+        "Wakil Rektor II"
+      ],
       "category": "Rapat Pimpinan",
       "priority": "high",
       "published": true,
@@ -251,7 +312,10 @@
       "endTime": "15:30",
       "title": "[DEMO] Penandatanganan MoU Pengembangan Riset Kendaraan Listrik",
       "location": "Ruang Nusantara Lantai 3",
-      "leaders": ["Rektor", "Wakil Rektor IV"],
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor IV"
+      ],
       "category": "Kerja Sama",
       "priority": "high",
       "published": true,
@@ -266,7 +330,10 @@
       "endTime": "12:00",
       "title": "[DEMO] Pelatihan Protokoler & Kehumasan Sivitas Akademika",
       "location": "Ruang Seminar Lantai 6",
-      "leaders": ["Wakil Rektor III", "Wakil Rektor IV"],
+      "leaders": [
+        "Wakil Rektor III",
+        "Wakil Rektor IV"
+      ],
       "category": "Humas & Protokol",
       "priority": "normal",
       "published": true,
@@ -281,7 +348,9 @@
       "endTime": "17:00",
       "title": "[DEMO DRAFT INTERNAL] Evaluasi Internal Belum Disetujui Publikasi",
       "location": "Ruang Tertutup",
-      "leaders": ["Rektor"],
+      "leaders": [
+        "Rektor"
+      ],
       "category": "Internal",
       "priority": "normal",
       "published": false,
@@ -674,9 +743,22 @@
       "id": "rektorat",
       "name": "Lantai Rektorat",
       "location": "Rektorat Lantai 4",
-      "leaderFilter": ["Rektor", "Wakil Rektor I", "Wakil Rektor II"],
-      "mediaIds": ["med-vid-01", "med-news-01", "med-cd-01", "med-pos-02"],
-      "tickerIds": ["ann-01", "ann-03", "ann-05"],
+      "leaderFilter": [
+        "Rektor",
+        "Wakil Rektor I",
+        "Wakil Rektor II"
+      ],
+      "mediaIds": [
+        "med-vid-01",
+        "med-news-01",
+        "med-cd-01",
+        "med-pos-02"
+      ],
+      "tickerIds": [
+        "ann-01",
+        "ann-03",
+        "ann-05"
+      ],
       "alwaysShowMainDashboard": true,
       "active": true
     },
@@ -684,9 +766,22 @@
       "id": "akademik",
       "name": "Area Layanan Akademik & Mahasiswa",
       "location": "Gedung Akademik Lantai 2",
-      "leaderFilter": ["Wakil Rektor I", "Wakil Rektor III"],
-      "mediaIds": ["med-pos-01", "med-pos-03", "med-pos-04", "med-ach-01", "med-news-01"],
-      "tickerIds": ["ann-02", "ann-04", "ann-05"],
+      "leaderFilter": [
+        "Wakil Rektor I",
+        "Wakil Rektor III"
+      ],
+      "mediaIds": [
+        "med-pos-01",
+        "med-pos-03",
+        "med-pos-04",
+        "med-ach-01",
+        "med-news-01"
+      ],
+      "tickerIds": [
+        "ann-02",
+        "ann-04",
+        "ann-05"
+      ],
       "alwaysShowMainDashboard": false,
       "active": true
     }
