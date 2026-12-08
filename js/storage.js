@@ -203,6 +203,10 @@ export function normalizeContentData(raw) {
   if (!data.settings.logoUrl || data.settings.logoUrl === './assets/images/logo-itpln.svg') {
     data.settings.logoUrl = './assets/images/logo-itpln.png';
   }
+  // Migrasi otomatis placeholder repo GitHub lama ke repo aktif aldiwisnu/tv-informasi
+  if (!data.settings.githubRepoUrl || data.settings.githubRepoUrl === 'https://github.com/itpln-humas/itpln-tv-information') {
+    data.settings.githubRepoUrl = 'https://github.com/aldiwisnu/tv-informasi';
+  }
   return data;
 }
 

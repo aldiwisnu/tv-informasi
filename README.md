@@ -54,6 +54,7 @@ itpln-tv-information/
 │   ├── media.js                 # Player YouTube/MP4/Poster/Prestasi/Berita/Countdown
 │   ├── news.js                  # Integrasi WP REST API itpln.ac.id + fallback JSON
 │   ├── ticker.js                # Running text kontinu + identitas itpln.ac.id/@itpln
+│   ├── github.js                # 1-Klik Publish content.json & upload poster via GitHub API
 │   ├── admin.js                 # Panel Admin lengkap + CRUD + Preview + Backup/Export
 │   └── utils.js                 # Formatter WIB, sanitasi DOM aman, validasi URL, SVG
 └── data/
@@ -196,13 +197,22 @@ Pilih salah satu cara di komputer lokal:
 
 ## 12. Cara Memperbarui Konten pada Seluruh TV
 
-1. Admin login di `#/login` melalui komputer/laptop staf Humas.
-2. Ubah agenda, media, berita, atau running text (tersimpan sebagai Draft Lokal).
-3. Cek tampilan melalui menu **Preview TV** (`#/admin/preview`).
-4. Klik **Export content.json**.
-5. Jika ada poster/video baru, unggah file ke folder `assets/posters/` atau `assets/videos/` di GitHub.
-6. Ganti file `data/content.json` pada repository GitHub lalu lakukan **Commit**.
-7. Setelah GitHub Pages selesai deploy (±1–2 menit), **seluruh TV kampus akan mengambil konten terbaru secara otomatis dalam 60 detik** tanpa perlu menyentuh remote TV.
+### Cara Otomatis (1 Klik dari Panel Admin — Disarankan)
+1. Buat **Fine-Grained Personal Access Token (PAT)** di `https://github.com/settings/personal-access-tokens/new`:
+   - Pada **Repository access**, pilih **Only select repositories** → pilih khusus repo `tv-informasi`.
+   - Pada **Repository permissions**, ubah **Contents** menjadi **Read and write** → klik **Generate token**.
+2. Login ke Panel Admin (`#/login`), buka **Import/Export & Publikasi** (`#/admin/backup`) atau klik tombol **Publikasikan ke GitHub** di pojok kanan atas.
+3. Tempel token (hanya disimpan di `sessionStorage`, otomatis terhapus saat Logout / tutup tab, tidak pernah disimpan di kode atau `content.json`).
+4. Setelah mengedit agenda, poster, berita, atau running text:
+   - Untuk poster/gambar baru, Anda dapat langsung menekan tombol **Upload Langsung ke GitHub (`assets/posters/`)** pada modal Tambah/Edit Multimedia.
+   - Klik **Publikasikan ke GitHub** → `data/content.json` otomatis ter-commit & ter-push ke branch `main`, badge status langsung menjadi hijau (**Sinkron dengan Published**), dan GitHub Pages otomatis deploy dalam ±1–2 menit.
+
+### Cara Manual (Cadangan Tanpa Token)
+1. Admin login di `#/login`, ubah konten, lalu cek via **Preview TV** (`#/admin/preview`).
+2. Klik **Export content.json**.
+3. Jika ada poster/video baru, unggah file ke folder `assets/posters/` atau `assets/videos/` di GitHub.
+4. Ganti file `data/content.json` pada repository GitHub lalu lakukan **Commit**.
+5. Setelah GitHub Pages selesai deploy (±1–2 menit), **seluruh TV kampus akan mengambil konten terbaru secara otomatis dalam 60 detik** tanpa perlu menyentuh remote TV.
 
 ---
 

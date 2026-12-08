@@ -16,6 +16,7 @@
  * 2. Ganti nilai DEMO_USERNAME dan DEMO_PASSWORD_SHA256 di bawah ini.
  */
 
+import { clearGitHubToken } from './github.js';
 import { createIcon, el, showToast } from './utils.js';
 
 export const DEMO_USERNAME = 'admin_humas';
@@ -112,6 +113,7 @@ export async function login(username, password) {
 
 export function logout() {
   sessionStorage.removeItem(SESSION_KEY);
+  clearGitHubToken();
 }
 
 /**
