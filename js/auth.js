@@ -217,17 +217,18 @@ export function renderLoginPage({ mountEl, route, router }) {
       ])
     ]),
     form,
-    el('div', { className: 'mt-5 rounded-lg bg-[#F2F7F9] border border-[#D2E3E8] p-3.5 text-xs text-[#4C6773] space-y-1.5' }, [
-      el('div', { className: 'flex items-center gap-1.5 font-bold text-[#035B71]' }, [
-        createIcon('shield', 15),
-        el('span', { text: 'Catatan Autentikasi Client-Side' })
-      ]),
+    el('div', { className: 'mt-5 rounded-lg bg-[#F2F7F9] border border-[#D2E3E8] p-3.5 text-xs text-[#4C6773] space-y-1.5 leading-relaxed' }, [
+      el('div', { className: 'font-bold text-[#035B71]', text: '🛠️ Catatan Pengembangan' }),
       el('p', {
-        text: 'Autentikasi ini berjalan di browser (SHA-256 + SessionStorage 30 menit) sebagai pembatas antarmuka, bukan pengganti keamanan server. Publikasi resmi ke TV tetap dikendalikan melalui hak akses commit repository GitHub.'
+        text: 'Aplikasi ini dikembangkan dengan semangat inovasi, kreativitas, dan infrastruktur seadanya. Berbasis SPA dengan memanfaatkan hosting gratis GitHub Pages, tanpa server khusus dan database.'
       }),
       el('p', {
         className: 'font-semibold text-[#102A36]',
-        text: 'Kredensial demo lokal: lihat panduan pada README.md sebelum mengubah hash password.'
+        text: 'Dibangun dan dikembangkan dengan kesungguhan. ❤️'
+      }),
+      el('p', {
+        className: 'font-bold text-[#035B71]',
+        text: '— Humas ITPLN'
       })
     ]),
     el('div', { className: 'mt-5 pt-4 border-t border-[#D2E3E8] flex justify-between items-center text-sm' }, [
