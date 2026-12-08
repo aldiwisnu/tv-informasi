@@ -17,6 +17,7 @@ import {
   getGitHubBranch,
   getGitHubToken,
   hasGitHubToken,
+  isGitHubTokenRemembered,
   parseGitHubRepoUrl,
   publishContentJsonToGitHub,
   setGitHubBranch,
@@ -102,7 +103,8 @@ const adminStore = {
     screenId: 'default',
     source: 'draft'
   },
-  wpTestResult: null
+  wpTestResult: null,
+  ghTestResult: null
 };
 
 async function ensureAdminData(forceReloadPublished = false) {
@@ -2359,9 +2361,18 @@ function buildPreviewView({ rerender, router }) {
    MODAL 1-KLIK PUBLIKASI LANGSUNG KE GITHUB (GITHUB REST API)
    ========================================================================== */
 function openGitHubPublishModal(rerender) {
-  const repoUrl = adminStore.draft.settings?.githubRepoUrl || 'https://github.com/aldiwisnu/tv-informasi';
-  const parsed = parseGitHubRepoUrl(repoUrl);
+  const initialRepoUrl = (adminStore.draft.settings?.githubRepoUrl &&
+    adminStore.draft.settings.githubRepoUrl !== 'https://github.com/itpln-humas/itpln-tv-information')
+    ? adminStore.draft.settings.githubRepoUrl
+    : 'https://github.com/aldiwisnu/tv-informasi';
   const payloadPreview = prepareExportPayload(adminStore.draft, adminStore.published);
+
+  const repoIn = el('input', {
+    type: 'text',
+    className: 'form-input',
+    value: initialRepoUrl,
+    placeholder: 'https://github.com/aldiwisnu/tv-informasi'
+  });
 
   let showTok = false;
   const tokenIn = el('input', {
@@ -2382,6 +2393,7 @@ function openGitHubPublishModal(rerender) {
     }
   }, createIcon('eye', 16));
 
+  const rememberCb = el('input', { type: 'checkbox', checked: isGitHubTokenRemembered() });
   const branchIn = el('input', { type: 'text', className: 'form-input', value: getGitHubBranch(), placeholder: 'main' });
   const msgIn = el('input', {
     type: 'text',
@@ -2397,9 +2409,11 @@ function openGitHubPublishModal(rerender) {
     className: 'btn btn-primary',
     text: 'Publikasikan ke GitHub Sekarang',
     onClick: async () => {
+      const cleanRepoUrl = repoIn.value.trim();
+      const parsed = parseGitHubRepoUrl(cleanRepoUrl);
       if (!parsed) {
         statusBox.className = 'rounded-lg p-3 text-xs font-semibold bg-red-50 border border-red-200 text-red-800';
-        statusBox.textContent = 'URL Repository GitHub pada menu Pengaturan belum valid.';
+        statusBox.textContent = 'URL Repository GitHub belum valid (contoh: https://github.com/aldiwisnu/tv-informasi).';
         return;
       }
       const token = tokenIn.value.trim();
@@ -2410,7 +2424,9 @@ function openGitHubPublishModal(rerender) {
         return;
       }
 
-      setGitHubToken(token);
+      adminStore.draft.settings.githubRepoUrl = cleanRepoUrl;
+      payloadPreview.settings.githubRepoUrl = cleanRepoUrl;
+      setGitHubToken(token, rememberCb.checked);
       setGitHubBranch(branch);
 
       publishBtn.disabled = true;
@@ -2432,6 +2448,11 @@ function openGitHubPublishModal(rerender) {
         adminStore.published = normalizeContentData(payloadPreview);
         adminStore.draft = initDraftFromPublished(adminStore.published);
         adminStore.loadedAt = new Date().toISOString();
+        adminStore.ghTestResult = {
+          ok: true,
+          message: `Berhasil dipublikasikan ke ${parsed.owner}/${parsed.repo} (v${res.version}). GitHub Pages sedang deploy (±1–2 mnt).`,
+          testedAt: new Date().toISOString()
+        };
 
         showToast(`Berhasil dipublikasikan ke GitHub (v${res.version})! GitHub Pages sedang deploy (±1–2 mnt).`, 'success', 6000);
         close();
@@ -2449,10 +2470,14 @@ function openGitHubPublishModal(rerender) {
 
   const body = el('div', { className: 'space-y-3.5' }, [
     el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 text-xs text-[#035B71] space-y-1' }, [
-      el('div', { className: 'font-bold', text: parsed ? `Target Repository: ${parsed.owner}/${parsed.repo} (file: data/content.json)` : 'Repository GitHub belum dikonfigurasi' }),
-      el('div', { text: `Versi yang akan dipublikasikan: v${payloadPreview.version}. Token hanya disimpan di SessionStorage (otomatis terhapus saat Logout / tutup tab) dan tidak pernah disimpan ke kode atau content.json.` })
+      el('div', { className: 'font-bold', text: `Versi yang akan dipublikasikan: v${payloadPreview.version} (file: data/content.json)` }),
+      el('div', { text: 'Token tidak pernah disimpan ke source code atau content.json. Centang "Ingat di browser ini" jika menggunakan PC Humas pribadi agar tidak perlu menempel token lagi.' })
     ]),
     statusBox,
+    el('div', {}, [
+      el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'URL Repository GitHub *' }),
+      repoIn
+    ]),
     el('div', {}, [
       el('div', { className: 'flex items-center justify-between mb-1' }, [
         el('label', { className: 'text-xs font-bold text-[#52607A]', text: 'GitHub Fine-Grained Token (PAT) *' }),
@@ -2465,7 +2490,10 @@ function openGitHubPublishModal(rerender) {
         })
       ]),
       el('div', { className: 'relative' }, [tokenIn, toggleTokBtn]),
-      el('p', { className: 'text-[11px] text-[#52607A] mt-1', text: 'Pilih "Only select repositories" → pilih repo TV Informasi → Repository permissions → Contents: Read and write.' })
+      el('label', { className: 'inline-flex items-center gap-2 text-xs font-semibold text-[#035B71] mt-2 cursor-pointer' }, [
+        rememberCb,
+        el('span', { text: 'Ingat token di browser komputer ini (hanya lokal, tidak masuk GitHub)' })
+      ])
     ]),
     el('div', { className: 'grid grid-cols-1 sm:grid-cols-3 gap-3' }, [
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Branch' }), branchIn]),
@@ -2490,13 +2518,22 @@ function openGitHubPublishModal(rerender) {
 function buildBackupPublishView({ rerender, router }) {
   const isDirty = hasUnpublishedChanges(adminStore.draft, adminStore.published);
   const backup = loadLocalBackup();
-  const repoUrl = isSafeMediaUrl(adminStore.draft.settings?.githubRepoUrl)
+  const repoUrl = (isSafeMediaUrl(adminStore.draft.settings?.githubRepoUrl) &&
+    adminStore.draft.settings.githubRepoUrl !== 'https://github.com/itpln-humas/itpln-tv-information')
     ? adminStore.draft.settings.githubRepoUrl
     : 'https://github.com/aldiwisnu/tv-informasi';
   const parsedRepo = parseGitHubRepoUrl(repoUrl);
   const ghConnected = hasGitHubToken();
+  const ghRemembered = isGitHubTokenRemembered();
 
   // --- KARTU 1-KLIK PUBLIKASI GITHUB API ---
+  const repoInput = el('input', {
+    type: 'text',
+    className: 'form-input',
+    value: repoUrl,
+    placeholder: 'https://github.com/aldiwisnu/tv-informasi'
+  });
+
   let showPat = false;
   const patInput = el('input', {
     type: 'password',
@@ -2515,8 +2552,14 @@ function buildBackupPublishView({ rerender, router }) {
       togglePatBtn.appendChild(createIcon(showPat ? 'eyeOff' : 'eye', 16));
     }
   }, createIcon('eye', 16));
+  const rememberPatCb = el('input', { type: 'checkbox', checked: ghRemembered });
   const branchInput = el('input', { type: 'text', className: 'form-input', value: getGitHubBranch(), placeholder: 'main' });
-  const ghTestBox = el('div', { className: 'hidden rounded-lg p-3 text-xs font-semibold' });
+
+  const ghResultBanner = adminStore.ghTestResult
+    ? el('div', {
+        className: `rounded-lg p-3 text-xs font-semibold ${adminStore.ghTestResult.ok ? 'bg-emerald-50 border border-emerald-200 text-emerald-900' : 'bg-red-50 border border-red-200 text-red-800'}`
+      }, `${adminStore.ghTestResult.ok ? 'Berhasil: ' : 'Gagal: '}${adminStore.ghTestResult.message} (${formatDateTimeWIB(adminStore.ghTestResult.testedAt)})`)
+    : null;
 
   const githubDirectCard = el('div', { className: 'card p-5 space-y-4 border-[#00B6B9]' }, [
     el('div', { className: 'flex flex-wrap items-center justify-between gap-3 border-b border-[#D9E2EC] pb-3' }, [
@@ -2525,38 +2568,53 @@ function buildBackupPublishView({ rerender, router }) {
         el('p', {
           className: 'text-xs text-[#52607A]',
           text: parsedRepo
-            ? `Target: ${parsedRepo.owner}/${parsedRepo.repo} • Commit langsung data/content.json & upload poster dari browser tanpa backend.`
-            : 'Atur URL Repository GitHub terlebih dahulu pada menu Pengaturan & Layar.'
+            ? `Target aktif: ${parsedRepo.owner}/${parsedRepo.repo} • Commit langsung data/content.json & upload poster dari browser tanpa backend.`
+            : 'Masukkan URL Repository GitHub tujuan di bawah ini.'
         })
       ]),
-      ghConnected ? formatStatusChip('Token Terhubung di Sesi Ini', 'green') : formatStatusChip('Token Belum Terhubung', 'slate')
+      ghConnected
+        ? formatStatusChip(ghRemembered ? 'Token Tersimpan di Browser Ini' : 'Token Terhubung di Sesi Ini', 'green')
+        : formatStatusChip('Token Belum Terhubung', 'slate')
     ]),
     el('div', { className: 'grid grid-cols-1 md:grid-cols-4 gap-3 items-end' }, [
       el('div', { className: 'md:col-span-3' }, [
-        el('div', { className: 'flex items-center justify-between mb-1' }, [
-          el('label', { className: 'text-xs font-bold text-[#52607A]', text: 'Fine-Grained Personal Access Token (hanya tersimpan di SessionStorage)' }),
-          el('a', {
-            href: 'https://github.com/settings/personal-access-tokens/new',
-            target: '_blank',
-            rel: 'noopener noreferrer',
-            className: 'text-xs font-bold text-[#035B71] hover:underline',
-            text: 'Buat Token di GitHub →'
-          })
-        ]),
-        el('div', { className: 'relative' }, [patInput, togglePatBtn])
+        el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'URL Repository GitHub Tujuan *' }),
+        repoInput
       ]),
       el('div', {}, [
         el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Branch' }),
         branchInput
       ])
     ]),
-    ghTestBox,
+    el('div', {}, [
+      el('div', { className: 'flex items-center justify-between mb-1' }, [
+        el('label', { className: 'text-xs font-bold text-[#52607A]', text: 'Fine-Grained Personal Access Token (tidak pernah masuk ke source code / GitHub)' }),
+        el('a', {
+          href: 'https://github.com/settings/personal-access-tokens/new',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          className: 'text-xs font-bold text-[#035B71] hover:underline',
+          text: 'Buat Token di GitHub →'
+        })
+      ]),
+      el('div', { className: 'relative' }, [patInput, togglePatBtn]),
+      el('label', { className: 'inline-flex items-center gap-2 text-xs font-semibold text-[#035B71] mt-2 cursor-pointer' }, [
+        rememberPatCb,
+        el('span', { text: 'Ingat token di browser komputer ini (khusus PC Humas agar tidak perlu input ulang)' })
+      ])
+    ]),
+    ghResultBanner,
     el('div', { className: 'flex flex-wrap gap-2.5' }, [
       el('button', {
         type: 'button',
         className: 'btn btn-primary',
         onClick: () => {
-          if (patInput.value.trim()) setGitHubToken(patInput.value.trim());
+          const cleanRepo = repoInput.value.trim();
+          if (cleanRepo) {
+            adminStore.draft.settings.githubRepoUrl = cleanRepo;
+            commitDraft(false);
+          }
+          if (patInput.value.trim()) setGitHubToken(patInput.value.trim(), rememberPatCb.checked);
           setGitHubBranch(branchInput.value.trim() || 'main');
           openGitHubPublishModal(rerender);
         }
@@ -2565,41 +2623,46 @@ function buildBackupPublishView({ rerender, router }) {
         type: 'button',
         className: 'btn btn-outline',
         onClick: async () => {
+          const cleanRepo = repoInput.value.trim();
+          const parsedTarget = parseGitHubRepoUrl(cleanRepo);
           const tok = patInput.value.trim();
           const br = branchInput.value.trim() || 'main';
-          if (!parsedRepo) {
-            showToast('URL Repository GitHub belum valid.', 'error');
+          if (!parsedTarget) {
+            showToast('URL Repository GitHub belum valid (contoh: https://github.com/aldiwisnu/tv-informasi).', 'error');
             return;
           }
           if (!tok) {
             showToast('Masukkan token GitHub terlebih dahulu.', 'warning');
             return;
           }
-          setGitHubToken(tok);
+          adminStore.draft.settings.githubRepoUrl = cleanRepo;
+          commitDraft(false);
+          setGitHubToken(tok, rememberPatCb.checked);
           setGitHubBranch(br);
-          ghTestBox.className = 'rounded-lg p-3 text-xs font-semibold bg-sky-50 border border-sky-200 text-sky-900';
-          ghTestBox.textContent = 'Menguji koneksi & izin tulis ke GitHub...';
-          const res = await testGitHubConnection({ owner: parsedRepo.owner, repo: parsedRepo.repo, token: tok });
+          showToast(`Menguji koneksi ke ${parsedTarget.owner}/${parsedTarget.repo}...`, 'info');
+          const res = await testGitHubConnection({ owner: parsedTarget.owner, repo: parsedTarget.repo, token: tok });
+          adminStore.ghTestResult = {
+            ok: res.ok,
+            message: res.ok ? `${res.message} Siap untuk 1-klik publish & upload poster.` : res.message,
+            testedAt: new Date().toISOString()
+          };
           if (res.ok) {
-            ghTestBox.className = 'rounded-lg p-3 text-xs font-semibold bg-emerald-50 border border-emerald-200 text-emerald-900';
-            ghTestBox.textContent = `Koneksi sukses! ${res.message} Siap untuk 1-klik publish & upload poster.`;
-            showToast('Token GitHub valid dan tersimpan untuk sesi ini.', 'success');
+            showToast(`Koneksi sukses ke ${res.fullName}!`, 'success', 4500);
           } else {
-            ghTestBox.className = 'rounded-lg p-3 text-xs font-semibold bg-red-50 border border-red-200 text-red-800';
-            ghTestBox.textContent = `Koneksi gagal: ${res.message}`;
-            showToast(res.message, 'error', 4500);
+            showToast(res.message, 'error', 5000);
           }
           rerender();
         }
-      }, [createIcon('shield', 16), el('span', { text: 'Simpan Token Sesi & Uji Koneksi' })]),
+      }, [createIcon('shield', 16), el('span', { text: 'Simpan Token & Uji Koneksi' })]),
       ghConnected
         ? el('button', {
             type: 'button',
             className: 'btn btn-danger btn-sm',
-            text: 'Hapus Token Sesi',
+            text: 'Hapus Token',
             onClick: () => {
-              clearGitHubToken();
-              showToast('Token GitHub dihapus dari sesi browser ini.', 'info');
+              clearGitHubToken(true);
+              adminStore.ghTestResult = null;
+              showToast('Token GitHub dihapus dari browser ini.', 'info');
               rerender();
             }
           })
@@ -2610,7 +2673,7 @@ function buildBackupPublishView({ rerender, router }) {
       el('div', { text: '1. Klik "Buat Token di GitHub" di atas → beri nama (misal: TV-Informasi-Humas) → pilih masa berlaku.' }),
       el('div', { text: '2. Pada "Repository access", pilih "Only select repositories" → centang hanya repo tv-informasi.' }),
       el('div', { text: '3. Buka "Permissions → Repository permissions" → ubah "Contents" menjadi "Read and write" → klik Generate token.' }),
-      el('div', { text: '4. Tempel token di atas. Token tidak pernah disimpan ke source code atau content.json dan otomatis hilang saat Logout.' })
+      el('div', { text: '4. Tempel token di atas lalu centang "Ingat token di browser komputer ini" jika memakai komputer pribadi Humas.' })
     ])
   ]);
 

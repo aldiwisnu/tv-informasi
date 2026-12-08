@@ -113,7 +113,7 @@ export async function login(username, password) {
 
 export function logout() {
   sessionStorage.removeItem(SESSION_KEY);
-  clearGitHubToken();
+  clearGitHubToken(false);
 }
 
 /**

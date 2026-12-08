@@ -12,29 +12,54 @@
  */
 
 const GH_TOKEN_SESSION_KEY = 'itpln_tv_gh_pat_session_v2';
+const GH_TOKEN_LOCAL_KEY = 'itpln_tv_gh_pat_local_v2';
 const GH_BRANCH_STORAGE_KEY = 'itpln_tv_gh_branch_v2';
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB batas aman upload dari browser
 
 export function getGitHubToken() {
   try {
-    return (sessionStorage.getItem(GH_TOKEN_SESSION_KEY) || '').trim();
+    const sess = (sessionStorage.getItem(GH_TOKEN_SESSION_KEY) || '').trim();
+    if (sess) return sess;
+    return (localStorage.getItem(GH_TOKEN_LOCAL_KEY) || '').trim();
   } catch {
     return '';
   }
 }
 
-export function setGitHubToken(token) {
+export function isGitHubTokenRemembered() {
+  try {
+    return Boolean((localStorage.getItem(GH_TOKEN_LOCAL_KEY) || '').trim());
+  } catch {
+    return false;
+  }
+}
+
+export function setGitHubToken(token, remember = false) {
   const clean = String(token || '').trim();
   if (!clean) {
-    clearGitHubToken();
+    clearGitHubToken(true);
     return;
   }
   sessionStorage.setItem(GH_TOKEN_SESSION_KEY, clean);
+  if (remember) {
+    try {
+      localStorage.setItem(GH_TOKEN_LOCAL_KEY, clean);
+    } catch {
+      // ignore
+    }
+  } else {
+    try {
+      localStorage.removeItem(GH_TOKEN_LOCAL_KEY);
+    } catch {
+      // ignore
+    }
+  }
 }
 
-export function clearGitHubToken() {
+export function clearGitHubToken(clearRemembered = true) {
   try {
     sessionStorage.removeItem(GH_TOKEN_SESSION_KEY);
+    if (clearRemembered) localStorage.removeItem(GH_TOKEN_LOCAL_KEY);
   } catch {
     // ignore
   }
