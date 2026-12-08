@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540" width="960" height="540" role="img" aria-label="Berita Kampus ITPLN">
+  <rect width="960" height="540" fill="#035B71"/>
+  <rect x="0" y="520" width="960" height="20" fill="#00B6B9"/>
+  <circle cx="840" cy="110" r="140" fill="#00B6B9" opacity="0.14"/>
+  <rect x="64" y="64" width="210" height="44" rx="8" fill="#FFC72C"/>
+  <text x="92" y="94" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="800" fill="#035B71">BERITA KAMPUS</text>
+  <text x="64" y="250" font-family="Segoe UI, Arial, sans-serif" font-size="48" font-weight="800" fill="#FFFFFF">Institut Teknologi PLN</text>
+  <text x="64" y="310" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="500" fill="#CBD5E1">Informasi Resmi &amp; Publikasi Kegiatan Kampus</text>
+  <text x="64" y="470" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="600" fill="#00B6B9">https://itpln.ac.id/news.html/</text>
+</svg>

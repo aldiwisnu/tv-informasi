@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200" role="img" aria-label="Poster Portrait Demo Beasiswa ITPLN">
+  <rect width="900" height="1200" fill="#035B71"/>
+  <rect x="48" y="48" width="804" height="1104" rx="24" fill="#FFFFFF"/>
+  <rect x="48" y="48" width="804" height="310" rx="24" fill="#00B6B9"/>
+  <rect x="96" y="96" width="320" height="48" rx="10" fill="#035B71"/>
+  <text x="122" y="128" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="800" fill="#FFC72C">POSTER PORTRAIT DEMO</text>
+  <text x="96" y="218" font-family="Segoe UI, Arial, sans-serif" font-size="54" font-weight="800" fill="#035B71">Program Beasiswa</text>
+  <text x="96" y="284" font-family="Segoe UI, Arial, sans-serif" font-size="54" font-weight="800" fill="#FFFFFF">Unggulan Energi</text>
+  <text x="96" y="446" font-family="Segoe UI, Arial, sans-serif" font-size="36" font-weight="800" fill="#035B71">Persyaratan Umum (Simulasi)</text>
+  <text x="96" y="514" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#172033">1. Mahasiswa aktif Institut Teknologi PLN</text>
+  <text x="96" y="568" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#172033">2. IPK minimal sesuai ketentuan semester</text>
+  <text x="96" y="622" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#172033">3. Aktif dalam kegiatan riset atau organisasi</text>
+  <text x="96" y="676" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#172033">4. Melengkapi berkas melalui Kemahasiswaan</text>
+  <rect x="96" y="772" width="708" height="180" rx="18" fill="#F3F6FA" stroke="#D9E2EC" stroke-width="3"/>
+  <text x="136" y="838" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#00B6B9">INFORMASI PENDAFTARAN</text>
+  <text x="136" y="896" font-family="Segoe UI, Arial, sans-serif" font-size="32" font-weight="800" fill="#035B71">Biro Kemahasiswaan ITPLN</text>
+  <rect x="96" y="1008" width="708" height="92" rx="14" fill="#FFC72C"/>
+  <text x="180" y="1066" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="800" fill="#035B71">itpln.ac.id  •  @itpln</text>
+</svg>

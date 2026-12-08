@@ -1,0 +1,668 @@
+/**
+ * dashboard.js
+ * Orkestrator Utama Dashboard TV Informasi ITPLN 2.0:
+ * - Header 10vh (Logo ITPLN, Judul, Tanggal & Jam WIB real-time 1 detik, indikator koneksi)
+ * - Main 82vh (40% Agenda Pimpinan + 60% Multimedia, proporsi dapat diubah di Pengaturan)
+ * - Footer 8vh (Running Text kontinu + identitas itpln.ac.id & @itpln)
+ * - 6 Mode Tayangan Otomatis (default: alwaysShowMainDashboard = true)
+ * - Auto-refresh content.json setiap 60 detik secara selektif (tidak memutus video saat hanya agenda berubah)
+ * - Dukungan Multiple Screen (#/tv?screen=lobby|rektorat|akademik|default) & Preview Mode (#/tv?preview=1)
+ */
+
+import { AgendaPanelController } from './agenda.js';
+import {
+  buildAchievementSlideElement,
+  buildNewsSlideElement,
+  MediaPlayerController,
+  selectActivePlaylist
+} from './media.js';
+import { NewsFeedManager } from './news.js';
+import { fetchPublishedData, KEY_ADMIN_DRAFT, loadAdminDraft, loadDataForTV } from './storage.js';
+import { TickerController } from './ticker.js';
+import {
+  buildYouTubeEmbedUrl,
+  createIcon,
+  el,
+  formatDayNameWIB,
+  formatFullDateWIB,
+  getNowWIB,
+  isSafeMediaUrl,
+  isWithinDateRange,
+  stableHash
+} from './utils.js';
+
+function applyLayoutVariables(shellEl, layout = {}) {
+  const h = Math.max(8, Math.min(16, Number(layout.headerHeight ?? 10)));
+  const f = Math.max(6, Math.min(14, Number(layout.footerHeight ?? 8)));
+  const m = Math.max(65, 100 - h - f);
+  const left = Math.max(28, Math.min(60, Number(layout.leftColumnWidth ?? 40)));
+  const right = 100 - left;
+
+  shellEl.style.setProperty('--tv-header-h', `${h}vh`);
+  shellEl.style.setProperty('--tv-main-h', `${m}vh`);
+  shellEl.style.setProperty('--tv-footer-h', `${f}vh`);
+  shellEl.style.setProperty('--tv-left-w', `${left}%`);
+  shellEl.style.setProperty('--tv-right-w', `${right}%`);
+}
+
+function resolveScreenConfig(data, screenId) {
+  const screens = Array.isArray(data?.screens) ? data.screens : [];
+  if (screenId) {
+    const found = screens.find((s) => s.id === screenId && s.active !== false);
+    if (found) return found;
+  }
+  return screens.find((s) => s.id === 'default') || screens[0] || {
+    id: 'default',
+    name: 'Layar Utama',
+    location: 'Kampus ITPLN',
+    leaderFilter: [],
+    mediaIds: [],
+    tickerIds: [],
+    alwaysShowMainDashboard: true
+  };
+}
+
+export async function renderTVDashboard({ mountEl, route, router }) {
+  const previewMode = route?.params?.preview === '1' || route?.params?.preview === 'true';
+  const requestedScreenId = route?.params?.screen || 'default';
+
+  let destroyed = false;
+  let currentData = null;
+  let screenConfig = null;
+  let clockInterval = null;
+  let refreshInterval = null;
+  let modeTimer = null;
+  let modeExtraIntervals = [];
+  let activeFullscreenVideo = null;
+  let lastClockDateStr = '';
+  let activeAbort = null;
+
+  let agendaCtrl = null;
+  let mediaCtrl = null;
+  let tickerCtrl = null;
+  let newsMgr = null;
+
+  // Mode rotasi state
+  let modeCycle = ['dashboard'];
+  let modeIndex = 0;
+  let newsFullCursor = 0;
+  let posterFullCursor = 0;
+  let achFullCursor = 0;
+  let videoFullCursor = 0;
+  let prioCursor = 0;
+
+  // Muat data awal
+  const loaded = await loadDataForTV({ previewMode });
+  if (destroyed) return () => {};
+  currentData = loaded.data;
+  screenConfig = resolveScreenConfig(currentData, requestedScreenId);
+
+  // Bangun kerangka TV 100vw x 100vh
+  const shell = el('div', { className: 'tv-shell' });
+  applyLayoutVariables(shell, currentData.settings?.layout);
+
+  // --- HEADER ELEMENTS ---
+  const logoImg = el('img', {
+    src: isSafeMediaUrl(currentData.settings?.logoUrl)
+      ? currentData.settings.logoUrl
+      : './assets/images/logo-itpln.png',
+    alt: 'Logo Resmi Institut Teknologi PLN'
+  });
+  logoImg.addEventListener('error', () => {
+    if (!logoImg.src.endsWith('logo-itpln.png')) {
+      logoImg.src = './assets/images/logo-itpln.png';
+    }
+  });
+
+  const institutionEl = el('div', {
+    className: 'tv-institution',
+    text: currentData.settings?.institutionName || 'Institut Teknologi PLN'
+  });
+  const titleEl = el('div', {
+    className: 'tv-display-title',
+    text: currentData.settings?.displayTitle || 'TV Informasi Kampus'
+  });
+
+  const titleRowChildren = [titleEl];
+  if (screenConfig.id && screenConfig.id !== 'default') {
+    titleRowChildren.push(el('span', { className: 'tv-screen-chip', text: screenConfig.name || screenConfig.id }));
+  }
+  if (previewMode) {
+    titleRowChildren.push(el('span', { className: 'tv-preview-banner', text: 'MODE PREVIEW DRAFT' }));
+  }
+
+  const statusDot = el('span', { className: `tv-status-dot ${navigator.onLine ? '' : 'offline'}` });
+  const statusLabel = el('span', { text: previewMode ? 'Preview' : (navigator.onLine ? 'Online' : 'Offline') });
+  const statusPill = el('div', { className: 'tv-status-pill', title: 'Status koneksi & sinkronisasi' }, [
+    statusDot,
+    statusLabel
+  ]);
+
+  const dayEl = el('div', { className: 'tv-day-name' });
+  const fullDateEl = el('div', { className: 'tv-full-date' });
+  const clockEl = el('div', { className: 'tv-clock-time tabular-nums', text: '--:--:--' });
+
+  const header = el('header', { className: 'tv-header' }, [
+    el('div', { className: 'tv-header-brand' }, [
+      el('div', { className: 'tv-logo-box' }, logoImg),
+      el('div', { className: 'tv-brand-text' }, [
+        institutionEl,
+        el('div', { className: 'tv-title-row' }, titleRowChildren)
+      ])
+    ]),
+    el('div', { className: 'tv-header-right' }, [
+      statusPill,
+      el('div', { className: 'tv-datetime-box' }, [
+        el('div', { className: 'tv-date-block' }, [dayEl, fullDateEl]),
+        el('div', { className: 'tv-clock-block' }, [
+          clockEl,
+          el('span', { className: 'tv-clock-tz', text: 'WIB' })
+        ])
+      ])
+    ])
+  ]);
+
+  // --- SUBTLE HOVER CONTROLS (tidak mengganggu layar signage) ---
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  const hoverControls = el('div', { className: 'tv-hover-controls' }, [
+    el('button', {
+      type: 'button',
+      className: 'tv-ctrl-btn',
+      title: 'Layar Penuh (Tekan F)',
+      onClick: toggleFullscreen
+    }, [createIcon('maximize', 15), el('span', { text: 'Fullscreen' })]),
+    el('button', {
+      type: 'button',
+      className: 'tv-ctrl-btn',
+      title: previewMode ? 'Kembali ke Panel Admin' : 'Masuk Panel Admin (Tekan A)',
+      onClick: () => router.navigate(previewMode ? '/admin/preview' : '/admin')
+    }, [createIcon('settings', 15), el('span', { text: previewMode ? 'Kembali ke Admin' : 'Admin' })])
+  ]);
+
+  // --- MAIN AREA (82vh) ---
+  const mainEl = el('main', { className: 'tv-main' });
+
+  // --- FOOTER AREA (8vh) ---
+  const footerEl = el('footer', { className: 'tv-footer' });
+
+  shell.appendChild(header);
+  shell.appendChild(hoverControls);
+  shell.appendChild(mainEl);
+  shell.appendChild(footerEl);
+
+  mountEl.textContent = '';
+  mountEl.appendChild(shell);
+
+  // --- JAM DIGITAL WIB & PERGANTIAN TANGGAL OTOMATIS ---
+  const updateClock = () => {
+    const nowDate = new Date();
+    const wib = getNowWIB(nowDate);
+    clockEl.textContent = wib.timeStr;
+    if (wib.dateStr !== lastClockDateStr) {
+      lastClockDateStr = wib.dateStr;
+      dayEl.textContent = formatDayNameWIB(nowDate);
+      fullDateEl.textContent = formatFullDateWIB(nowDate);
+      // Jika hari berganti saat tengah malam WIB, segarkan agenda & ticker tanpa reload
+      if (agendaCtrl) agendaCtrl.render();
+      if (tickerCtrl) tickerCtrl.render();
+    }
+  };
+  updateClock();
+  clockInterval = window.setInterval(updateClock, 1000);
+
+  // --- NEWS MANAGER (WP REST API + FALLBACK) ---
+  newsMgr = new NewsFeedManager({
+    newsSettings: currentData.settings?.news,
+    manualNews: currentData.news
+  });
+  newsMgr.start();
+
+  // --- TICKER CONTROLLER ---
+  tickerCtrl = new TickerController({
+    mountEl: footerEl,
+    announcements: currentData.announcements,
+    settings: currentData.settings,
+    screenConfig
+  });
+  tickerCtrl.render();
+
+  // --- HELPER CLEANUP MODE AKTIF ---
+  const teardownMainStage = () => {
+    if (modeTimer) {
+      window.clearTimeout(modeTimer);
+      modeTimer = null;
+    }
+    for (const id of modeExtraIntervals) window.clearInterval(id);
+    modeExtraIntervals = [];
+    if (activeFullscreenVideo) {
+      try {
+        activeFullscreenVideo.pause();
+        activeFullscreenVideo.removeAttribute('src');
+        activeFullscreenVideo.load();
+      } catch {
+        // ignore
+      }
+      activeFullscreenVideo = null;
+    }
+    if (agendaCtrl) {
+      agendaCtrl.destroy();
+      agendaCtrl = null;
+    }
+    if (mediaCtrl) {
+      mediaCtrl.destroy();
+      mediaCtrl = null;
+    }
+  };
+
+  // --- BUILD ROTATION CYCLE ---
+  const computeModeCycle = () => {
+    const dm = currentData.settings?.displayModes || {};
+    const alwaysMain = screenConfig.alwaysShowMainDashboard !== undefined
+      ? Boolean(screenConfig.alwaysShowMainDashboard)
+      : dm.alwaysShowMainDashboard !== false;
+
+    if (alwaysMain) {
+      return ['dashboard'];
+    }
+
+    const cycle = [];
+    if (dm.dashboard?.enabled !== false) cycle.push('dashboard');
+    if (dm.priority_announcement?.enabled && getActivePriorityAnnouncements().length > 0) {
+      cycle.push('priority_announcement');
+    }
+    if (dm.news_fullscreen?.enabled && newsMgr.getItems().length > 0) {
+      cycle.push('news_fullscreen');
+    }
+    if (dm.achievement_fullscreen?.enabled && getMediaByType('achievement').length > 0) {
+      cycle.push('achievement_fullscreen');
+    }
+    if (dm.poster_fullscreen?.enabled && getMediaByType('poster', 'image').length > 0) {
+      cycle.push('poster_fullscreen');
+    }
+    if (dm.video_fullscreen?.enabled && getMediaByType('video', 'youtube').length > 0) {
+      cycle.push('video_fullscreen');
+    }
+
+    return cycle.length > 0 ? cycle : ['dashboard'];
+  };
+
+  const getMediaByType = (...types) => {
+    const set = new Set(types);
+    return selectActivePlaylist(currentData.media, screenConfig).filter((m) => set.has((m.type || '').toLowerCase()));
+  };
+
+  const getActivePriorityAnnouncements = () => {
+    const todayStr = getNowWIB().dateStr;
+    return (currentData.announcements || []).filter((a) =>
+      a &&
+      a.active !== false &&
+      a.mode === 'priority' &&
+      isWithinDateRange(todayStr, a.startDate, a.endDate)
+    );
+  };
+
+  // --- RENDER MODE: DASHBOARD UTAMA (40% Agenda + 60% Multimedia) ---
+  const renderMainDashboardStage = () => {
+    mainEl.className = 'tv-main';
+    mainEl.textContent = '';
+
+    const agendaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda Pimpinan' });
+    const mediaMeta = el('span', { className: 'tv-scope-badge', text: 'Multimedia' });
+    const mediaStage = el('div', { className: 'tv-media-stage' });
+    const mediaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Multimedia Kampus' }, [
+      el('div', { className: 'tv-panel-header' }, [
+        el('div', { className: 'tv-panel-title-group' }, [
+          el('div', { className: 'tv-panel-accent toska' }),
+          el('div', { className: 'tv-panel-title', text: 'INFORMASI & MULTIMEDIA' })
+        ]),
+        mediaMeta
+      ]),
+      mediaStage
+    ]);
+
+    mainEl.appendChild(agendaPanel);
+    mainEl.appendChild(mediaPanel);
+
+    agendaCtrl = new AgendaPanelController({
+      mountEl: agendaPanel,
+      agendas: currentData.agendas,
+      events: currentData.events,
+      settings: currentData.settings,
+      screenConfig
+    });
+    agendaCtrl.start();
+
+    mediaCtrl = new MediaPlayerController({
+      mountEl: mediaStage,
+      headerMetaEl: mediaMeta,
+      media: currentData.media,
+      events: currentData.events,
+      getNewsItems: () => newsMgr.getItems(),
+      settings: currentData.settings,
+      screenConfig
+    });
+    mediaCtrl.start();
+  };
+
+  // --- RENDER FULLSCREEN ROTATION MODES ---
+  const renderFullscreenMode = (modeName) => {
+    mainEl.className = 'tv-main mode-fullscreen-stage';
+    mainEl.textContent = '';
+    const dm = currentData.settings?.displayModes || {};
+
+    if (modeName === 'news_fullscreen') {
+      const list = newsMgr.getItems();
+      if (!list.length) return advanceMode();
+      const picked = list[newsFullCursor % list.length];
+      newsFullCursor += 1;
+      const panel = el('section', { className: 'tv-panel' }, buildNewsSlideElement(picked));
+      mainEl.appendChild(panel);
+      scheduleNextMode(dm.news_fullscreen?.duration || 20);
+      return;
+    }
+
+    if (modeName === 'achievement_fullscreen') {
+      const list = getMediaByType('achievement');
+      if (!list.length) return advanceMode();
+      const picked = list[achFullCursor % list.length];
+      achFullCursor += 1;
+      const panel = el('section', { className: 'tv-panel' },
+        buildAchievementSlideElement(picked, currentData.settings?.defaultPosterUrl)
+      );
+      mainEl.appendChild(panel);
+      scheduleNextMode(dm.achievement_fullscreen?.duration || 15);
+      return;
+    }
+
+    if (modeName === 'poster_fullscreen') {
+      const list = getMediaByType('poster', 'image');
+      if (!list.length) return advanceMode();
+      const picked = list[posterFullCursor % list.length];
+      posterFullCursor += 1;
+      const isPortrait = picked.orientation === 'portrait';
+      const img = el('img', {
+        src: isSafeMediaUrl(picked.url) ? picked.url : './assets/images/default-poster.svg',
+        alt: picked.title || 'Poster Kampus',
+        className: isPortrait ? 'tv-media-img-portrait' : 'tv-media-img-landscape'
+      });
+      img.addEventListener('error', () => {
+        img.src = './assets/images/default-poster.svg';
+      });
+      const wrap = el('div', {
+        className: isPortrait ? 'tv-media-img-portrait-wrap' : 'tv-media-frame-16x9'
+      }, img);
+      const panel = el('section', { className: 'tv-panel' }, el('div', { className: 'tv-media-stage' }, wrap));
+      mainEl.appendChild(panel);
+      scheduleNextMode(dm.poster_fullscreen?.duration || 15);
+      return;
+    }
+
+    if (modeName === 'video_fullscreen') {
+      const list = getMediaByType('video', 'youtube');
+      if (!list.length) return advanceMode();
+      const picked = list[videoFullCursor % list.length];
+      videoFullCursor += 1;
+
+      const stage = el('div', { className: 'tv-media-stage' });
+      if (picked.type === 'youtube') {
+        const embedUrl = buildYouTubeEmbedUrl(picked.url);
+        if (!embedUrl) return advanceMode();
+        stage.appendChild(el('iframe', {
+          className: 'tv-media-iframe',
+          src: embedUrl,
+          title: picked.title || 'Video Fullscreen ITPLN',
+          allow: 'autoplay; encrypted-media; picture-in-picture',
+          referrerpolicy: 'strict-origin-when-cross-origin'
+        }));
+        scheduleNextMode(picked.duration || dm.video_fullscreen?.duration || 45);
+      } else {
+        const video = el('video', {
+          className: 'tv-media-video',
+          src: picked.url,
+          autoplay: true,
+          muted: true,
+          playsinline: true
+        });
+        video.muted = true;
+        activeFullscreenVideo = video;
+        video.addEventListener('ended', () => advanceMode());
+        video.addEventListener('error', () => advanceMode());
+        stage.appendChild(video);
+        scheduleNextMode(Math.max(20, (picked.duration || 60) + 15));
+      }
+      mainEl.appendChild(el('section', { className: 'tv-panel' }, stage));
+      return;
+    }
+
+    if (modeName === 'priority_announcement') {
+      const list = getActivePriorityAnnouncements();
+      if (!list.length) return advanceMode();
+      const picked = list[prioCursor % list.length];
+      prioCursor += 1;
+
+      const card = el('section', {
+        className: `tv-priority-slide ${picked.priority === 'urgent' ? 'urgent' : ''}`
+      }, [
+        el('div', { className: 'tv-media-badge', text: 'PENGUMUMAN PRIORITAS' }),
+        el('h2', {
+          style: { fontSize: 'clamp(1.6rem, 2.8vw, 5rem)', fontWeight: '800', lineHeight: '1.15', maxWidth: '85%' },
+          text: picked.title || 'Pengumuman Resmi ITPLN'
+        }),
+        el('p', {
+          style: { fontSize: 'clamp(1.05rem, 1.55vw, 2.8rem)', color: 'rgba(255,255,255,0.92)', maxWidth: '82%', lineHeight: '1.45' },
+          text: picked.text || ''
+        }),
+        el('div', {
+          style: { fontSize: 'clamp(0.85rem, 1.05vw, 1.9rem)', color: '#FFC72C', fontWeight: '700' },
+          text: 'Biro Hubungan Masyarakat • Institut Teknologi PLN'
+        })
+      ]);
+      mainEl.appendChild(card);
+      scheduleNextMode(dm.priority_announcement?.duration || 18);
+      return;
+    }
+
+    // Fallback ke dashboard utama
+    renderMainDashboardStage();
+    if (modeCycle.length > 1) {
+      scheduleNextMode(dm.dashboard?.duration || 60);
+    }
+  };
+
+  const scheduleNextMode = (seconds) => {
+    const ms = Math.max(8, Number(seconds) || 20) * 1000;
+    modeTimer = window.setTimeout(() => {
+      advanceMode();
+    }, ms);
+  };
+
+  const renderCurrentMode = () => {
+    if (destroyed) return;
+    teardownMainStage();
+    modeCycle = computeModeCycle();
+    if (modeIndex >= modeCycle.length) modeIndex = 0;
+    const activeMode = modeCycle[modeIndex];
+
+    if (activeMode === 'dashboard') {
+      renderMainDashboardStage();
+      if (modeCycle.length > 1) {
+        const dur = currentData.settings?.displayModes?.dashboard?.duration || 60;
+        scheduleNextMode(dur);
+      }
+    } else {
+      renderFullscreenMode(activeMode);
+    }
+  };
+
+  const advanceMode = () => {
+    if (destroyed) return;
+    modeCycle = computeModeCycle();
+    modeIndex = (modeIndex + 1) % modeCycle.length;
+    renderCurrentMode();
+  };
+
+  // Render awal
+  renderCurrentMode();
+
+  // --- SELECTIVE AUTO-REFRESH CONTENT.JSON SETIAP 60 DETIK ---
+  const setConnStatus = (state, text) => {
+    statusDot.className = `tv-status-dot ${state}`;
+    statusLabel.textContent = text;
+  };
+
+  const checkForUpdates = async () => {
+    if (destroyed || previewMode) return;
+    if (!navigator.onLine) {
+      setConnStatus('offline', 'Offline (Fallback)');
+      return;
+    }
+    setConnStatus('syncing', 'Sinkronisasi');
+    try {
+      if (activeAbort) activeAbort.abort();
+      activeAbort = new AbortController();
+      const fresh = await fetchPublishedData(activeAbort.signal);
+      if (destroyed) return;
+
+      const changedMeta = fresh.version !== currentData.version || fresh.updatedAt !== currentData.updatedAt;
+      if (!changedMeta) {
+        setConnStatus('', 'Online');
+        return;
+      }
+
+      const prev = currentData;
+      const agendaChanged = stableHash(prev.agendas) !== stableHash(fresh.agendas) ||
+        stableHash(prev.settings?.agenda) !== stableHash(fresh.settings?.agenda);
+      const mediaChanged = stableHash(prev.media) !== stableHash(fresh.media) ||
+        stableHash(prev.events) !== stableHash(fresh.events);
+      const tickerChanged = stableHash(prev.announcements) !== stableHash(fresh.announcements) ||
+        stableHash(prev.settings?.ticker) !== stableHash(fresh.settings?.ticker);
+      const newsChanged = stableHash(prev.news) !== stableHash(fresh.news) ||
+        stableHash(prev.settings?.news) !== stableHash(fresh.settings?.news);
+      const layoutChanged = stableHash(prev.settings?.layout) !== stableHash(fresh.settings?.layout);
+      const modesChanged = stableHash(prev.settings?.displayModes) !== stableHash(fresh.settings?.displayModes) ||
+        stableHash(prev.screens) !== stableHash(fresh.screens);
+
+      currentData = fresh;
+      screenConfig = resolveScreenConfig(currentData, requestedScreenId);
+
+      // Update header text/layout tanpa memutus video
+      institutionEl.textContent = currentData.settings?.institutionName || 'Institut Teknologi PLN';
+      titleEl.textContent = currentData.settings?.displayTitle || 'TV Informasi Kampus';
+      if (layoutChanged) applyLayoutVariables(shell, currentData.settings?.layout);
+
+      if (newsChanged && newsMgr) {
+        newsMgr.updateConfig({ newsSettings: currentData.settings?.news, manualNews: currentData.news });
+      }
+      if (tickerChanged && tickerCtrl) {
+        tickerCtrl.updateData({ announcements: currentData.announcements, settings: currentData.settings, screenConfig });
+      }
+      // Pembaruan selektif: jika hanya agenda berubah, video multimedia TIDAK dihentikan
+      if (agendaChanged && agendaCtrl) {
+        agendaCtrl.updateData({
+          agendas: currentData.agendas,
+          events: currentData.events,
+          settings: currentData.settings,
+          screenConfig
+        });
+      }
+      if (mediaChanged && mediaCtrl) {
+        mediaCtrl.updateData({
+          media: currentData.media,
+          events: currentData.events,
+          settings: currentData.settings,
+          screenConfig
+        });
+      }
+      if (modesChanged) {
+        modeIndex = 0;
+        renderCurrentMode();
+      }
+
+      setConnStatus('', 'Online');
+    } catch {
+      if (destroyed) return;
+      setConnStatus('offline', 'Offline (Cache)');
+    }
+  };
+
+  if (!previewMode) {
+    const refreshSec = Math.max(15, Number(currentData.settings?.refreshIntervalSeconds || 60));
+    refreshInterval = window.setInterval(checkForUpdates, refreshSec * 1000);
+  }
+
+  // --- GLOBAL LISTENERS DENGAN CLEANUP ---
+  const onOnline = () => {
+    setConnStatus('', 'Online');
+    if (!previewMode) checkForUpdates();
+  };
+  const onOffline = () => {
+    setConnStatus('offline', 'Offline (Cache)');
+  };
+  const onStorageChange = (e) => {
+    if (destroyed || !previewMode) return;
+    if (e.key && e.key !== KEY_ADMIN_DRAFT) return;
+    const latestDraft = loadAdminDraft();
+    if (!latestDraft) return;
+    currentData = latestDraft;
+    screenConfig = resolveScreenConfig(currentData, requestedScreenId);
+    institutionEl.textContent = currentData.settings?.institutionName || 'Institut Teknologi PLN';
+    titleEl.textContent = currentData.settings?.displayTitle || 'TV Informasi Kampus';
+    applyLayoutVariables(shell, currentData.settings?.layout);
+    if (newsMgr) {
+      newsMgr.updateConfig({ newsSettings: currentData.settings?.news, manualNews: currentData.news });
+    }
+    if (tickerCtrl) {
+      tickerCtrl.updateData({ announcements: currentData.announcements, settings: currentData.settings, screenConfig });
+    }
+    if (agendaCtrl) {
+      agendaCtrl.updateData({
+        agendas: currentData.agendas,
+        events: currentData.events,
+        settings: currentData.settings,
+        screenConfig
+      });
+    }
+    if (mediaCtrl) {
+      mediaCtrl.updateData({
+        media: currentData.media,
+        events: currentData.events,
+        settings: currentData.settings,
+        screenConfig
+      });
+    }
+  };
+  const onKeyDown = (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if (e.key === 'f' || e.key === 'F') {
+      toggleFullscreen();
+    } else if (e.key === 'a' || e.key === 'A') {
+      router.navigate('/admin');
+    }
+  };
+
+  window.addEventListener('online', onOnline);
+  window.addEventListener('offline', onOffline);
+  window.addEventListener('keydown', onKeyDown);
+  if (previewMode) window.addEventListener('storage', onStorageChange);
+
+  return function cleanupTV() {
+    destroyed = true;
+    if (activeAbort) activeAbort.abort();
+    if (clockInterval) window.clearInterval(clockInterval);
+    if (refreshInterval) window.clearInterval(refreshInterval);
+    teardownMainStage();
+    if (tickerCtrl) tickerCtrl.destroy();
+    if (newsMgr) newsMgr.destroy();
+    window.removeEventListener('online', onOnline);
+    window.removeEventListener('offline', onOffline);
+    window.removeEventListener('keydown', onKeyDown);
+    if (previewMode) window.removeEventListener('storage', onStorageChange);
+  };
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 64" width="220" height="64" role="img" aria-label="Logo Institut Teknologi PLN">
+  <rect x="2" y="4" width="56" height="56" rx="12" fill="#002060"/>
+  <rect x="6" y="8" width="48" height="48" rx="9" fill="none" stroke="#00B6B9" stroke-width="2.5"/>
+  <!-- Lightning bolt energy emblem -->
+  <polygon points="34,13 18,35 29,35 25,51 43,28 32,28" fill="#FFC72C"/>
+  <!-- Wordmark -->
+  <text x="68" y="31" font-family="Segoe UI, Arial, sans-serif" font-size="23" font-weight="800" fill="#002060" letter-spacing="0.5">ITPLN</text>
+  <rect x="68" y="36" width="136" height="2.5" rx="1.25" fill="#00B6B9"/>
+  <text x="68" y="52" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#475569" letter-spacing="0.6">INSTITUT TEKNOLOGI PLN</text>
+</svg>

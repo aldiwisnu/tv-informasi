@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="ITPLN Default Signage Poster">
+  <rect width="1280" height="720" fill="#035B71"/>
+  <rect x="0" y="692" width="1280" height="28" fill="#00B6B9"/>
+  <rect x="0" y="684" width="420" height="8" fill="#FFC72C"/>
+  <circle cx="1120" cy="140" r="210" fill="#00B6B9" opacity="0.10"/>
+  <circle cx="160" cy="600" r="180" fill="#FFC72C" opacity="0.08"/>
+  <rect x="84" y="84" width="112" height="112" rx="22" fill="#FFFFFF" opacity="0.10" stroke="#00B6B9" stroke-width="3"/>
+  <polygon points="146,102 114,146 136,146 128,178 166,132 144,132" fill="#FFC72C"/>
+  <text x="84" y="280" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#00B6B9" letter-spacing="4">INSTITUT TEKNOLOGI PLN</text>
+  <text x="84" y="366" font-family="Segoe UI, Arial, sans-serif" font-size="68" font-weight="800" fill="#FFFFFF">Kampus Modern Berbasis</text>
+  <text x="84" y="444" font-family="Segoe UI, Arial, sans-serif" font-size="68" font-weight="800" fill="#FFC72C">Energi &amp; Teknologi Masa Depan</text>
+  <text x="84" y="520" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="500" fill="#CBD5E1">Pusat Informasi Resmi Humas Institut Teknologi PLN • Jakarta Barat</text>
+  <rect x="84" y="576" width="290" height="52" rx="10" fill="#00B6B9"/>
+  <text x="122" y="611" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#035B71">itpln.ac.id  •  @itpln</text>
+</svg>

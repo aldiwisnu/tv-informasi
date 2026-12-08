@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1200" width="900" height="1200" role="img" aria-label="Poster Portrait Demo Seminar Energi Nasional">
+  <rect width="900" height="1200" fill="#F3F6FA"/>
+  <rect width="900" height="380" fill="#035B71"/>
+  <rect y="380" width="900" height="16" fill="#00B6B9"/>
+  <rect x="64" y="64" width="320" height="48" rx="10" fill="#FFC72C"/>
+  <text x="92" y="96" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="800" fill="#035B71">POSTER PORTRAIT DEMO</text>
+  <text x="64" y="198" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800" fill="#FFFFFF">Seminar Nasional</text>
+  <text x="64" y="264" font-family="Segoe UI, Arial, sans-serif" font-size="52" font-weight="800" fill="#00B6B9">Transisi Energi Bersih</text>
+  <text x="64" y="330" font-family="Segoe UI, Arial, sans-serif" font-size="26" fill="#CBD5E1">Menuju Net Zero Emission &amp; Smart Grid Indonesia</text>
+  <rect x="64" y="456" width="772" height="230" rx="18" fill="#FFFFFF" stroke="#D9E2EC" stroke-width="3"/>
+  <text x="104" y="520" font-family="Segoe UI, Arial, sans-serif" font-size="26" font-weight="700" fill="#035B71">JADWAL &amp; LOKASI (SIMULASI)</text>
+  <text x="104" y="576" font-family="Segoe UI, Arial, sans-serif" font-size="32" font-weight="800" fill="#172033">Auditorium Lantai 12 Menara PLN</text>
+  <text x="104" y="630" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#475569">09.00 – 15.00 WIB • Terbuka untuk Sivitas Akademika</text>
+  <rect x="64" y="730" width="772" height="250" rx="18" fill="#035B71"/>
+  <text x="104" y="800" font-family="Segoe UI, Arial, sans-serif" font-size="24" font-weight="700" fill="#FFC72C">FOKUS PEMBAHASAN</text>
+  <text x="104" y="858" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#FFFFFF">• Integrasi Energi Baru Terbarukan (EBT)</text>
+  <text x="104" y="906" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#FFFFFF">• Digitalisasi Gardu &amp; Smart Microgrid</text>
+  <text x="104" y="954" font-family="Segoe UI, Arial, sans-serif" font-size="28" fill="#FFFFFF">• Riset Baterai &amp; Kendaraan Listrik</text>
+  <rect x="64" y="1032" width="772" height="96" rx="14" fill="#00B6B9"/>
+  <text x="104" y="1090" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="800" fill="#035B71">Institut Teknologi PLN • itpln.ac.id</text>
+</svg>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="ITPLN Digital Information Display 2.0 - Dashboard TV Informasi Kampus Institut Teknologi PLN" />
+  <title>ITPLN Digital Information Display 2.0</title>
+  <link rel="icon" type="image/png" href="./assets/images/logo-itpln-icon.png" />
+  <!-- Tailwind CSS Play CDN (satu-satunya library CDN yang diizinkan) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    if (window.tailwind) {
+      window.tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              'itpln-navy': '#035B71',
+              'itpln-primary': '#035B71',
+              'itpln-primary-dark': '#023E4E',
+              'itpln-toska': '#00B6B9',
+              'itpln-gold': '#FFC72C',
+              'itpln-bg': '#F2F7F9',
+              'itpln-dark': '#102A36',
+              'itpln-success': '#16A34A',
+              'itpln-warning': '#F59E0B',
+              'itpln-danger': '#DC2626'
+            },
+            fontFamily: {
+              sans: ['Segoe UI', '-apple-system', 'BlinkMacSystemFont', 'Inter', 'Roboto', 'Helvetica Neue', 'Arial', 'sans-serif']
+            }
+          }
+        }
+      };
+    }
+  </script>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body class="bg-[#F2F7F9] text-[#102A36] antialiased selection:bg-[#00B6B9]/20">
+  <div id="app" class="app-root">
+    <div class="boot-loader" role="status" aria-live="polite">
+      <div class="boot-spinner"></div>
+      <div class="boot-title">ITPLN Digital Information Display</div>
+      <div class="boot-subtitle">Memuat sistem informasi kampus...</div>
+    </div>
+  </div>
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+  <div id="modal-root"></div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720" role="img" aria-label="Poster Demo Wisuda ITPLN">
+  <rect width="1280" height="720" fill="#035B71"/>
+  <rect x="0" y="698" width="1280" height="22" fill="#FFC72C"/>
+  <rect x="68" y="68" width="280" height="44" rx="8" fill="#00B6B9"/>
+  <text x="92" y="98" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="800" fill="#035B71">POSTER DEMO • AKADEMIK</text>
+  <text x="68" y="216" font-family="Segoe UI, Arial, sans-serif" font-size="62" font-weight="800" fill="#FFFFFF">Informasi Gladi Bersih</text>
+  <text x="68" y="292" font-family="Segoe UI, Arial, sans-serif" font-size="62" font-weight="800" fill="#FFC72C">&amp; Wisuda Sarjana ITPLN</text>
+  <text x="68" y="378" font-family="Segoe UI, Arial, sans-serif" font-size="30" fill="#E2E8F0">Calon wisudawan diharap memeriksa jadwal pengambilan toga,</text>
+  <text x="68" y="422" font-family="Segoe UI, Arial, sans-serif" font-size="30" fill="#E2E8F0">verifikasi data ijazah, serta tata tertib prosesi pada portal akademik.</text>
+  <rect x="68" y="502" width="470" height="72" rx="12" fill="#FFFFFF" opacity="0.12" stroke="#00B6B9" stroke-width="2.5"/>
+  <text x="102" y="548" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700" fill="#FFFFFF">Layanan Akademik • Lantai 2</text>
+  <text x="68" y="646" font-family="Segoe UI, Arial, sans-serif" font-size="20" fill="#94A3B8">* Data simulasi demo — perbarui melalui Panel Admin Humas</text>
+</svg>
