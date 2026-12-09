@@ -359,15 +359,28 @@ export function hasUnpublishedChanges(draftData, publishedData) {
 }
 
 /**
- * Deteksi konflik versi: terjadi apabila content.json di GitHub berubah
- * setelah admin mulai menyunting draft lokal.
+ * Mengecek apakah draft lokal benar-benar telah disunting dibanding basis (baseHash) saat dimuat.
  */
-export function detectVersionConflict(publishedData) {
+export function hasDraftLocalEdits(draftData) {
+  const meta = loadDraftMeta();
+  if (!draftData || !meta || !meta.baseHash) return false;
+  return stableHash(stripMetadataForCompare(draftData)) !== meta.baseHash;
+}
+
+/**
+ * Deteksi konflik versi: hanya muncul apabila content.json terpublikasi berubah
+ * SEMENTARA admin benar-benar memiliki suntingan lokal yang belum dipublikasikan.
+ */
+export function detectVersionConflict(publishedData, draftData = null) {
   const meta = loadDraftMeta();
   if (!meta || !publishedData) return { hasConflict: false };
   const versionChanged = typeof meta.baseVersion === 'number' && publishedData.version !== meta.baseVersion;
   const timestampChanged = Boolean(meta.baseUpdatedAt && publishedData.updatedAt && publishedData.updatedAt !== meta.baseUpdatedAt);
   if (versionChanged || timestampChanged) {
+    // Jika draft sama sekali tidak punya editan lokal, tidak dianggap konflik (akan auto-sync)
+    if (draftData && !hasDraftLocalEdits(draftData)) {
+      return { hasConflict: false };
+    }
     return {
       hasConflict: true,
       draftBaseVersion: meta.baseVersion,

@@ -30,9 +30,11 @@ import {
   clearAdminDraft,
   detectVersionConflict,
   fetchPublishedData,
+  hasDraftLocalEdits,
   hasUnpublishedChanges,
   initDraftFromPublished,
   loadAdminDraft,
+  loadDraftMeta,
   loadLocalBackup,
   normalizeContentData,
   prepareExportPayload,
@@ -126,7 +128,17 @@ async function ensureAdminData(forceReloadPublished = false) {
 
   const storedDraft = loadAdminDraft();
   if (storedDraft) {
-    adminStore.draft = storedDraft;
+    const meta = loadDraftMeta();
+    const publishedIsNewer = adminStore.published && (
+      (typeof meta?.baseVersion === 'number' && adminStore.published.version > meta.baseVersion) ||
+      (meta?.baseUpdatedAt && adminStore.published.updatedAt && adminStore.published.updatedAt > meta.baseUpdatedAt)
+    );
+    // Jika draft lama tidak memiliki suntingan lokal, otomatis sinkronkan ke versi terpublikasi terbaru
+    if (publishedIsNewer && !hasDraftLocalEdits(storedDraft)) {
+      adminStore.draft = initDraftFromPublished(adminStore.published);
+    } else {
+      adminStore.draft = storedDraft;
+    }
   } else {
     adminStore.draft = initDraftFromPublished(adminStore.published);
   }
@@ -180,7 +192,7 @@ export async function renderAdminApp({ mountEl, route, router }) {
   const renderShell = () => {
     if (destroyed) return;
     const isDirty = hasUnpublishedChanges(adminStore.draft, adminStore.published);
-    const conflict = detectVersionConflict(adminStore.published);
+    const conflict = detectVersionConflict(adminStore.published, adminStore.draft);
 
     // Sidebar
     const navList = el('nav', { className: 'flex-1 overflow-y-auto px-3 py-4 space-y-1' },
