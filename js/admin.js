@@ -63,6 +63,7 @@ import {
   formatDateStrIndo,
   formatDateStrIndoLong,
   formatDateTimeWIB,
+  formatDurationReadable,
   generateId,
   getDayIndexFromDateStr,
   getNowWIB,
@@ -1010,7 +1011,16 @@ function buildMediaView({ rerender, registerObjectUrl }) {
             el('div', { className: 'text-xs text-[#52607A] truncate max-w-xs', text: item.url || item.subtitle || '-' })
           ]),
           el('td', {}, formatStatusChip((item.type || 'poster').toUpperCase(), item.type === 'youtube' ? 'red' : item.type === 'video' ? 'navy' : 'toska')),
-          el('td', { className: 'tabular-nums font-semibold', text: `${item.duration || 15} dtk` }),
+          el('td', { className: 'tabular-nums font-semibold whitespace-nowrap' }, [
+            el('div', {
+              text: ((item.type === 'video' && item.playUntilEnd !== false) || (item.type === 'youtube' && item.playUntilEnd))
+                ? 'Sampai Selesai'
+                : formatDurationReadable(item.duration || 15)
+            }),
+            ((item.type === 'video' && item.playUntilEnd !== false) || (item.type === 'youtube' && item.playUntilEnd))
+              ? el('div', { className: 'text-[11px] text-[#52607A] font-normal', text: `Batas aman: ${formatDurationReadable(item.duration || 180)}` })
+              : null
+          ]),
           el('td', { className: 'text-xs whitespace-nowrap' }, [
             el('div', { text: `${item.startDate || '-'} s/d ${item.endDate || '-'}` }),
             expired ? formatStatusChip('Kedaluwarsa', 'red') : null
@@ -1119,6 +1129,7 @@ function openMediaModal(existing, rerender, registerObjectUrl) {
     url: './assets/posters/',
     eventId: (adminStore.draft.events?.[0]?.id) || '',
     duration: 15,
+    playUntilEnd: false,
     order: (adminStore.draft.media?.length || 0) + 1,
     startDate: todayStr,
     endDate: addDaysToDateStr(todayStr, 60),
@@ -1143,7 +1154,33 @@ function openMediaModal(existing, rerender, registerObjectUrl) {
 
   const catInput = el('input', { type: 'text', className: 'form-input', value: formState.category || '', placeholder: 'Poster Kegiatan, Video Profil, Prestasi...' });
   const urlInput = el('input', { type: 'text', className: 'form-input', value: formState.url || '', placeholder: './assets/posters/nama-file.jpg atau https://youtube.com/watch?v=...' });
-  const durInput = el('input', { type: 'number', min: '5', max: '600', className: 'form-input', value: String(formState.duration || 15) });
+  const durInput = el('input', { type: 'number', min: '5', max: '3600', className: 'form-input', value: String(formState.duration || 15) });
+  const durHelper = el('div', { className: 'text-[11px] text-[#035B71] font-semibold mt-1', text: `= ${formatDurationReadable(formState.duration || 15)}` });
+  durInput.addEventListener('input', () => {
+    durHelper.textContent = `= ${formatDurationReadable(durInput.value)}`;
+  });
+
+  const initialPlayUntilEnd = formState.type === 'video'
+    ? formState.playUntilEnd !== false
+    : Boolean(formState.playUntilEnd);
+  const playUntilEndCheck = el('input', { type: 'checkbox', checked: initialPlayUntilEnd });
+  const playUntilEndBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-1' }, [
+    el('label', { className: 'inline-flex items-center gap-2 text-xs font-bold text-[#035B71] cursor-pointer' }, [
+      playUntilEndCheck,
+      el('span', { text: 'Putar hingga video selesai (otomatis lanjut setelah video habis)' })
+    ]),
+    el('p', {
+      className: 'text-[11px] text-[#4C6773]',
+      text: 'Aktifkan agar Video MP4 / YouTube diputar sampai habis tanpa terpotong. Nonaktifkan bila ingin membatasi tayang tepat sesuai angka Durasi (detik) di atas.'
+    })
+  ]);
+  const syncVideoOptionBox = () => {
+    const isVidType = typeSelect.value === 'video' || typeSelect.value === 'youtube';
+    playUntilEndBox.classList.toggle('hidden', !isVidType);
+  };
+  typeSelect.addEventListener('change', syncVideoOptionBox);
+  syncVideoOptionBox();
+
   const orderInput = el('input', { type: 'number', min: '1', max: '999', className: 'form-input', value: String(formState.order || 1) });
   const startInput = el('input', { type: 'date', className: 'form-input', value: formState.startDate || todayStr });
   const endInput = el('input', { type: 'date', className: 'form-input', value: formState.endDate || '' });
@@ -1263,11 +1300,12 @@ function openMediaModal(existing, rerender, registerObjectUrl) {
       localPreviewBox
     ]),
     el('div', { className: 'grid grid-cols-2 sm:grid-cols-4 gap-3' }, [
-      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Durasi (detik) *' }), durInput]),
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Durasi (5-3600 dtk) *' }), durInput, durHelper]),
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Urutan Playlist' }), orderInput]),
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Mulai Tayang' }), startInput]),
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Berakhir Tayang' }), endInput])
     ]),
+    playUntilEndBox,
     el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' }, [
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Subjudul' }), subInput]),
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Event (jika tipe Countdown)' }), eventSelect])
@@ -1320,6 +1358,7 @@ function openMediaModal(existing, rerender, registerObjectUrl) {
             url,
             eventId: eventSelect.value || '',
             duration,
+            playUntilEnd: (type === 'video' || type === 'youtube') ? playUntilEndCheck.checked : false,
             order,
             startDate: startInput.value.trim(),
             endDate: endInput.value.trim(),
@@ -1997,7 +2036,12 @@ function buildSettingsView({ rerender, router }) {
     if (p === 'media_focus') {
       const dur = sc.agendaSlideDuration || s.layout.agendaSlideDuration || 15;
       const intv = sc.agendaSlideInterval || s.layout.agendaSlideInterval || 60;
-      return { text: `Fokus Multimedia (${intv}d) + Agenda (${dur}d)`, variant: 'navy' };
+      return {
+        text: sc.agendaAfterFullCycle
+          ? `Fokus Multimedia (1 Siklus) + Agenda (${dur}d)`
+          : `Fokus Multimedia (${intv}d) + Agenda (${dur}d)`,
+        variant: 'navy'
+      };
     }
     if (p === 'media_only') {
       return { text: 'Multimedia Penuh 100%', variant: 'blue' };
@@ -2233,12 +2277,17 @@ function openScreenModal(existing, rerender) {
     ])
   ]);
 
-  const scIntervalIn = el('input', { type: 'number', min: '15', max: '300', className: 'form-input', value: String(st.agendaSlideInterval || globalLayout.agendaSlideInterval || 60) });
-  const scDurationIn = el('input', { type: 'number', min: '8', max: '120', className: 'form-input', value: String(st.agendaSlideDuration || globalLayout.agendaSlideDuration || 15) });
-  const focusConfigBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2' }, [
+  const scIntervalIn = el('input', { type: 'number', min: '15', max: '3600', className: 'form-input', value: String(st.agendaSlideInterval || globalLayout.agendaSlideInterval || 60) });
+  const scDurationIn = el('input', { type: 'number', min: '8', max: '180', className: 'form-input', value: String(st.agendaSlideDuration || globalLayout.agendaSlideDuration || 15) });
+  const scFullCycleCb = el('input', { type: 'checkbox', checked: Boolean(st.agendaAfterFullCycle) });
+  const focusConfigBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2.5' }, [
     el('div', { className: 'text-xs font-bold text-[#035B71]', text: 'Pengaturan Rotasi Multimedia Penuh ↔ Slide Agenda Singkat' }),
+    el('label', { className: 'inline-flex items-center gap-2 text-xs font-semibold text-[#035B71] cursor-pointer' }, [
+      scFullCycleCb,
+      el('span', { text: 'Selesaikan 1 siklus penuh playlist multimedia dulu sebelum pindah ke Slide Agenda (agar video tidak terpotong)' })
+    ]),
     el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' }, [
-      el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Multimedia Penuh (dtk)' }), scIntervalIn]),
+      el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Multimedia Penuh (dtk, jika tidak 1 siklus)' }), scIntervalIn]),
       el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Slide Agenda Singkat (dtk)' }), scDurationIn])
     ])
   ]);
@@ -2255,9 +2304,33 @@ function openScreenModal(existing, rerender) {
     const cb = el('input', { type: 'checkbox', checked: (st.leaderFilter || []).includes(l) });
     return { l, cb, node: el('label', { className: 'inline-flex items-center gap-1.5 text-xs bg-[#F3F6FA] border px-2 py-1 rounded cursor-pointer' }, [cb, el('span', { text: l })]) };
   });
+  const existingDurs = st.mediaDurations || {};
   const mediaCbs = (adminStore.draft.media || []).map((m) => {
     const cb = el('input', { type: 'checkbox', checked: (st.mediaIds || []).includes(m.id) });
-    return { id: m.id, cb, node: el('label', { className: 'flex items-center gap-2 text-xs py-0.5 cursor-pointer' }, [cb, el('span', { text: `${m.title} (${m.type})` })]) };
+    const durOverrideIn = el('input', {
+      type: 'number',
+      min: '5',
+      max: '3600',
+      className: 'form-input py-1 px-2 text-xs w-24 tabular-nums',
+      value: existingDurs[m.id] ? String(existingDurs[m.id]) : '',
+      placeholder: ((m.type === 'video' && m.playUntilEnd !== false) || (m.type === 'youtube' && m.playUntilEnd)) ? 'Selesai' : `${m.duration || 15} dtk`,
+      title: 'Kosongkan untuk mengikuti durasi bawaan media, atau isi detik khusus layar ini'
+    });
+    return {
+      id: m.id,
+      cb,
+      durOverrideIn,
+      node: el('div', { className: 'flex items-center justify-between gap-2 py-1 border-b border-slate-200/70 last:border-b-0' }, [
+        el('label', { className: 'flex items-center gap-2 text-xs cursor-pointer min-w-0 flex-1' }, [
+          cb,
+          el('span', { className: 'truncate', text: `${m.title} (${m.type})` })
+        ]),
+        el('div', { className: 'flex items-center gap-1 flex-shrink-0' }, [
+          durOverrideIn,
+          el('span', { className: 'text-[11px] text-[#52607A]', text: 'dtk' })
+        ])
+      ])
+    };
   });
 
   const close = openModal({
@@ -2294,6 +2367,11 @@ function openScreenModal(existing, rerender) {
             showToast('ID dan Nama Layar wajib diisi.', 'error');
             return;
           }
+          const mediaDurations = {};
+          mediaCbs.forEach((x) => {
+            const v = Number(x.durOverrideIn.value);
+            if (Number.isFinite(v) && v >= 5) mediaDurations[x.id] = Math.min(3600, Math.round(v));
+          });
           const updated = {
             ...st,
             id: cleanId,
@@ -2303,8 +2381,10 @@ function openScreenModal(existing, rerender) {
             leftColumnWidth: Math.max(22, Math.min(60, Number(splitRange.value) || 40)),
             agendaSlideInterval: Math.max(15, Number(scIntervalIn.value) || 60),
             agendaSlideDuration: Math.max(8, Number(scDurationIn.value) || 15),
+            agendaAfterFullCycle: scFullCycleCb.checked,
             leaderFilter: leaderCbs.filter((x) => x.cb.checked).map((x) => x.l),
             mediaIds: mediaCbs.filter((x) => x.cb.checked).map((x) => x.id),
+            mediaDurations,
             alwaysShowMainDashboard: alwaysCb.checked,
             active: true
           };

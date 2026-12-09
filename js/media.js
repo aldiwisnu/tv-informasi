@@ -169,7 +169,7 @@ export function buildCountdownSlideElement(eventItem, registerTimer) {
  * Controller Multimedia Player di sisi kanan Dashboard TV.
  */
 export class MediaPlayerController {
-  constructor({ mountEl, headerMetaEl = null, media, events, getNewsItems, settings, screenConfig }) {
+  constructor({ mountEl, headerMetaEl = null, media, events, getNewsItems, settings, screenConfig, onCycleComplete = null }) {
     this.mountEl = mountEl;
     this.headerMetaEl = headerMetaEl;
     this.media = media || [];
@@ -177,6 +177,7 @@ export class MediaPlayerController {
     this.getNewsItems = getNewsItems || (() => []);
     this.settings = settings || {};
     this.screenConfig = screenConfig || {};
+    this.onCycleComplete = onCycleComplete;
 
     this.playlist = [];
     this.currentIndex = 0;
@@ -188,7 +189,28 @@ export class MediaPlayerController {
     this.progressTimer = null;
     this.extraIntervals = [];
     this.activeVideoEl = null;
+    this.ytMessageHandler = null;
     this.destroyed = false;
+  }
+
+  _resolveItemDuration(item, fallbackSec = 15) {
+    const screenOverride = Number(this.screenConfig?.mediaDurations?.[item.id]);
+    if (Number.isFinite(screenOverride) && screenOverride >= 5) {
+      return screenOverride;
+    }
+    const base = Number(item.duration);
+    return Number.isFinite(base) && base >= 5 ? base : fallbackSec;
+  }
+
+  _shouldPlayUntilEnd(item) {
+    const screenOverride = Number(this.screenConfig?.mediaDurations?.[item.id]);
+    if (Number.isFinite(screenOverride) && screenOverride >= 5) {
+      return false;
+    }
+    const type = (item.type || '').toLowerCase();
+    if (type === 'video') return item.playUntilEnd !== false;
+    if (type === 'youtube') return Boolean(item.playUntilEnd);
+    return false;
   }
 
   start() {
@@ -220,6 +242,11 @@ export class MediaPlayerController {
     this.loadTimeout = null;
     this.progressTimer = null;
     this.extraIntervals = [];
+
+    if (this.ytMessageHandler) {
+      window.removeEventListener('message', this.ytMessageHandler);
+      this.ytMessageHandler = null;
+    }
 
     if (this.activeVideoEl) {
       try {
@@ -258,7 +285,14 @@ export class MediaPlayerController {
       return;
     }
 
+    const wrappedAround = this.playlist.length > 0 && (this.currentIndex + 1 >= this.playlist.length);
     this.currentIndex = (this.currentIndex + 1) % this.playlist.length;
+
+    if (wrappedAround && typeof this.onCycleComplete === 'function') {
+      const handled = this.onCycleComplete();
+      if (handled === true) return;
+    }
+
     this._playCurrent();
   }
 
@@ -331,7 +365,11 @@ export class MediaPlayerController {
   }
 
   _renderYouTube(item) {
-    const embedUrl = buildYouTubeEmbedUrl(item.url);
+    const playUntilEnd = this._shouldPlayUntilEnd(item);
+    const embedUrl = buildYouTubeEmbedUrl(item.url, {
+      loop: !playUntilEnd,
+      enableJsApi: playUntilEnd
+    });
     if (!embedUrl) {
       this._next(true);
       return;
@@ -346,17 +384,85 @@ export class MediaPlayerController {
       allowfullscreen: true
     });
 
-    const caption = this._buildCaption(item, 'VIDEO YOUTUBE');
+    const caption = this._buildCaption(item, playUntilEnd ? 'VIDEO YOUTUBE • SAMPAI SELESAI' : 'VIDEO YOUTUBE');
     const slide = el('div', { className: 'tv-media-slide' }, [
-      el('div', { className: 'tv-media-frame-16x9' }, iframe),
+      el('div', { className: 'tv-media-frame-16x9' },
+        el('div', { className: 'tv-video-aspect-16x9' }, iframe)
+      ),
       caption
     ]);
 
     this.mountEl.textContent = '';
     this.mountEl.appendChild(slide);
 
-    // Karena iframe YouTube lintas domain, rotasi menggunakan durasi konfigurasi
-    this._startProgressAndTimer(item.duration || 30);
+    const configuredSec = this._resolveItemDuration(item, 30);
+
+    if (!playUntilEnd) {
+      this._startProgressAndTimer(configuredSec);
+      return;
+    }
+
+    // Mode "Putar hingga video selesai" via postMessage native YouTube (tanpa library eksternal)
+    const fill = el('div', { className: 'tv-media-progress-fill' });
+    this.mountEl.appendChild(el('div', { className: 'tv-media-progress-track' }, fill));
+
+    let reportedDuration = 0;
+    let fallbackSec = Math.max(configuredSec, 180);
+
+    const resetSafetyTimer = (sec) => {
+      if (this.slideTimer) window.clearTimeout(this.slideTimer);
+      this.slideTimer = window.setTimeout(() => {
+        this._next(false);
+      }, Math.max(15, sec) * 1000);
+    };
+    resetSafetyTimer(fallbackSec);
+
+    const sendListening = () => {
+      try {
+        iframe.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+        iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }), '*');
+      } catch {
+        // Cross-origin postMessage fallback ke timer durasi
+      }
+    };
+
+    iframe.addEventListener('load', () => {
+      sendListening();
+      // Ulangi 1x setelah 1 detik untuk memastikan player YouTube siap menerima handshake
+      const retryId = window.setTimeout(sendListening, 1000);
+      this.extraIntervals.push(retryId);
+    });
+
+    this.ytMessageHandler = (event) => {
+      if (this.destroyed) return;
+      if (!event.origin || !/^https:\/\/(www\.)?youtube(-nocookie)?\.com$/i.test(event.origin)) return;
+      if (event.source !== iframe.contentWindow) return;
+      let msg = event.data;
+      if (typeof msg === 'string') {
+        try { msg = JSON.parse(msg); } catch { return; }
+      }
+      if (!msg || typeof msg !== 'object') return;
+
+      // YouTube playerState === 0 menandakan video selesai diputar
+      const state = msg.event === 'onStateChange' ? msg.info : msg.info?.playerState;
+      if (state === 0) {
+        this._next(false);
+        return;
+      }
+
+      const dur = Number(msg.info?.duration);
+      const cur = Number(msg.info?.currentTime);
+      if (Number.isFinite(dur) && dur > 0) {
+        if (dur !== reportedDuration) {
+          reportedDuration = dur;
+          resetSafetyTimer(Math.ceil(dur) + 8);
+        }
+        if (Number.isFinite(cur) && cur >= 0) {
+          fill.style.width = `${Math.min(100, (cur / dur) * 100)}%`;
+        }
+      }
+    };
+    window.addEventListener('message', this.ytMessageHandler);
   }
 
   _renderHtml5Video(item) {
@@ -364,6 +470,9 @@ export class MediaPlayerController {
       this._next(true);
       return;
     }
+
+    const playUntilEnd = this._shouldPlayUntilEnd(item);
+    const configuredSec = this._resolveItemDuration(item, 60);
 
     const video = el('video', {
       className: 'tv-media-video',
@@ -376,6 +485,7 @@ export class MediaPlayerController {
     video.muted = true;
     this.activeVideoEl = video;
 
+    const fill = el('div', { className: 'tv-media-progress-fill' });
     let ready = false;
 
     // Timeout 12 detik jika video gagal merespons / file tidak ada
@@ -385,6 +495,19 @@ export class MediaPlayerController {
       }
     }, 12000);
 
+    const resetSafetyTimer = (sec) => {
+      if (this.slideTimer) window.clearTimeout(this.slideTimer);
+      this.slideTimer = window.setTimeout(() => {
+        this._next(false);
+      }, Math.max(10, sec) * 1000);
+    };
+
+    video.addEventListener('loadedmetadata', () => {
+      if (playUntilEnd && Number.isFinite(video.duration) && video.duration > 0) {
+        resetSafetyTimer(Math.ceil(video.duration) + 10);
+      }
+    });
+
     video.addEventListener('loadeddata', () => {
       ready = true;
       if (this.loadTimeout) {
@@ -392,32 +515,45 @@ export class MediaPlayerController {
         this.loadTimeout = null;
       }
       video.play().catch(() => {
-        // Jika autoplay diblokir browser, tetap lanjut lewat timer fallback
-        if (!this.slideTimer) this._startProgressAndTimer(item.duration || 20);
+        if (!this.slideTimer) resetSafetyTimer(configuredSec);
       });
     });
 
     video.addEventListener('ended', () => {
-      this._next(false);
+      if (playUntilEnd) {
+        this._next(false);
+      } else {
+        // Jika durasi kustom lebih panjang dari durasi klip, ulangi sampai waktu kustom selesai
+        video.currentTime = 0;
+        video.play().catch(() => {});
+      }
     });
 
     video.addEventListener('error', () => {
       this._next(true);
     });
 
-    // Safety max timer jika durasi video tidak selesai/terjebak
-    const maxFallbackSec = Math.max(15, Number(item.duration || 60) + 15);
-    this.slideTimer = window.setTimeout(() => {
-      this._next(false);
-    }, maxFallbackSec * 1000);
-
     const slide = el('div', { className: 'tv-media-slide' }, [
-      el('div', { className: 'tv-media-frame-16x9' }, video),
-      this._buildCaption(item, 'VIDEO MP4')
+      el('div', { className: 'tv-media-frame-16x9' },
+        el('div', { className: 'tv-video-aspect-16x9' }, video)
+      ),
+      this._buildCaption(item, playUntilEnd ? 'VIDEO MP4 • SAMPAI SELESAI' : 'VIDEO MP4')
     ]);
 
     this.mountEl.textContent = '';
     this.mountEl.appendChild(slide);
+
+    if (playUntilEnd) {
+      this.mountEl.appendChild(el('div', { className: 'tv-media-progress-track' }, fill));
+      resetSafetyTimer(Math.max(configuredSec + 30, 300));
+      this.progressTimer = window.setInterval(() => {
+        if (video.duration > 0) {
+          fill.style.width = `${Math.min(100, (video.currentTime / video.duration) * 100)}%`;
+        }
+      }, 250);
+    } else {
+      this._startProgressAndTimer(configuredSec);
+    }
   }
 
   _renderImageSlide(item) {
@@ -469,7 +605,7 @@ export class MediaPlayerController {
 
     this.mountEl.textContent = '';
     this.mountEl.appendChild(slide);
-    this._startProgressAndTimer(item.duration || 12);
+    this._startProgressAndTimer(this._resolveItemDuration(item, 12));
   }
 
   _renderNewsSlide(item) {
@@ -484,7 +620,7 @@ export class MediaPlayerController {
     const slide = el('div', { className: 'tv-media-slide' }, buildNewsSlideElement(picked));
     this.mountEl.textContent = '';
     this.mountEl.appendChild(slide);
-    this._startProgressAndTimer(item.duration || 15);
+    this._startProgressAndTimer(this._resolveItemDuration(item, 15));
   }
 
   _renderAchievementSlide(item) {
@@ -492,7 +628,7 @@ export class MediaPlayerController {
     const slide = el('div', { className: 'tv-media-slide' }, buildAchievementSlideElement(item, defaultPoster));
     this.mountEl.textContent = '';
     this.mountEl.appendChild(slide);
-    this._startProgressAndTimer(item.duration || 14);
+    this._startProgressAndTimer(this._resolveItemDuration(item, 14));
   }
 
   _renderCountdownSlide(item) {
@@ -508,7 +644,7 @@ export class MediaPlayerController {
     );
     this.mountEl.textContent = '';
     this.mountEl.appendChild(slide);
-    this._startProgressAndTimer(item.duration || 12);
+    this._startProgressAndTimer(this._resolveItemDuration(item, 12));
   }
 
   _renderDefaultPoster(subMessage = '') {

@@ -235,10 +235,37 @@ export function extractYouTubeId(input) {
   }
 }
 
-export function buildYouTubeEmbedUrl(input) {
+export function buildYouTubeEmbedUrl(input, { loop = true, enableJsApi = false } = {}) {
   const id = extractYouTubeId(input);
   if (!id) return null;
-  return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&rel=0&modestbranding=1&playsinline=1&controls=0&loop=1&playlist=${id}`;
+  const params = new URLSearchParams({
+    autoplay: '1',
+    mute: '1',
+    rel: '0',
+    modestbranding: '1',
+    playsinline: '1',
+    controls: '0'
+  });
+  if (loop) {
+    params.set('loop', '1');
+    params.set('playlist', id);
+  }
+  if (enableJsApi) {
+    params.set('enablejsapi', '1');
+    if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+      params.set('origin', window.location.origin);
+    }
+  }
+  return `https://www.youtube.com/embed/${id}?${params.toString()}`;
+}
+
+export function formatDurationReadable(seconds) {
+  const sec = Math.max(0, Math.round(Number(seconds) || 0));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  if (m === 0) return `${s} detik`;
+  if (s === 0) return `${m} menit`;
+  return `${m} menit ${s} detik`;
 }
 
 export function isWithinDateRange(todayStr, startDate, endDate) {

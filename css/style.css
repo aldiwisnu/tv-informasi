@@ -767,6 +767,7 @@ body.tv-mode-active {
 }
 
 .tv-media-frame-16x9 {
+  container-type: size;
   width: 100%;
   height: 100%;
   display: flex;
@@ -774,6 +775,19 @@ body.tv-mode-active {
   justify-content: center;
   background: radial-gradient(circle at center, #034B5E 0%, #022C38 100%);
   position: relative;
+  overflow: hidden;
+}
+
+.tv-video-aspect-16x9 {
+  /* Selalu mempertahankan rasio tepat 16:9 tanpa memotong video pada rasio panel apa pun */
+  width: min(100%, 100cqw, calc(100cqh * 16 / 9));
+  height: min(100%, 100cqh, calc(100cqw * 9 / 16));
+  aspect-ratio: 16 / 9;
+  position: relative;
+  z-index: 2;
+  background: #000000;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
 }
 
 .tv-media-video,
@@ -783,7 +797,7 @@ body.tv-mode-active {
   border: 0;
   display: block;
   object-fit: contain;
-  background: transparent;
+  background: #000000;
   position: relative;
   z-index: 2;
 }
@@ -1485,8 +1499,18 @@ body.tv-mode-active {
 /* ==========================================================================
    KOMPOSISI LAYAR PER-SCREEN: COMPACT AGENDA SPLIT & BRIEF AGENDA FULLSCREEN
    ========================================================================== */
+.tv-main.compact-agenda .tv-panel-header {
+  padding: clamp(6px, 0.85vh, 16px) clamp(8px, 0.8vw, 18px);
+  gap: 6px;
+}
+
 .tv-main.compact-agenda .tv-panel-title {
-  font-size: clamp(0.86rem, 1.08vw, 2rem);
+  font-size: clamp(0.76rem, 0.92vw, 1.7rem);
+}
+
+.tv-main.compact-agenda .tv-scope-badge {
+  font-size: clamp(0.62rem, 0.68vw, 1.25rem);
+  padding: 2px 7px;
 }
 
 .tv-main.compact-agenda .tv-agenda-title {

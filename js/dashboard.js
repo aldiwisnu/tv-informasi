@@ -51,13 +51,17 @@ export function resolveEffectiveScreenLayout(settings = {}, screenConfig = {}) {
     8,
     Number((rawPreset === 'media_focus' && screenConfig?.agendaSlideDuration) ? screenConfig.agendaSlideDuration : (globalLayout.agendaSlideDuration ?? 15))
   );
+  const agendaAfterFullCycle = rawPreset === 'media_focus'
+    ? Boolean(screenConfig?.agendaAfterFullCycle)
+    : Boolean(globalLayout.agendaAfterFullCycle);
 
   return {
     preset,
     leftColumnWidth,
     rightColumnWidth: 100 - leftColumnWidth,
     agendaSlideInterval,
-    agendaSlideDuration
+    agendaSlideDuration,
+    agendaAfterFullCycle
   };
 }
 
@@ -381,7 +385,9 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         ongoingChip = el('span', {
           className: 'tv-scope-badge',
           style: liveCount > 0 ? { backgroundColor: '#DCFCE7', color: '#166534' } : {},
-          text: liveCount > 0 ? `${liveCount} Agenda Berlangsung` : `Slide Agenda tiap ${eff.agendaSlideInterval} dtk`
+          text: liveCount > 0
+            ? `${liveCount} Agenda Berlangsung`
+            : (eff.agendaAfterFullCycle ? 'Slide Agenda setelah 1 siklus media' : `Slide Agenda tiap ${eff.agendaSlideInterval} dtk`)
         });
       }
 
@@ -405,7 +411,13 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         events: currentData.events,
         getNewsItems: () => newsMgr.getItems(),
         settings: currentData.settings,
-        screenConfig
+        screenConfig,
+        onCycleComplete: (eff.preset === 'media_focus' && eff.agendaAfterFullCycle && modeCycle.length > 1)
+          ? () => {
+              advanceMode();
+              return true;
+            }
+          : null
       });
       mediaCtrl.start();
       return;
@@ -535,13 +547,17 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       if (picked.type === 'youtube') {
         const embedUrl = buildYouTubeEmbedUrl(picked.url);
         if (!embedUrl) return advanceMode();
-        stage.appendChild(el('iframe', {
-          className: 'tv-media-iframe',
-          src: embedUrl,
-          title: picked.title || 'Video Fullscreen ITPLN',
-          allow: 'autoplay; encrypted-media; picture-in-picture',
-          referrerpolicy: 'strict-origin-when-cross-origin'
-        }));
+        stage.appendChild(el('div', { className: 'tv-media-frame-16x9' },
+          el('div', { className: 'tv-video-aspect-16x9' },
+            el('iframe', {
+              className: 'tv-media-iframe',
+              src: embedUrl,
+              title: picked.title || 'Video Fullscreen ITPLN',
+              allow: 'autoplay; encrypted-media; picture-in-picture',
+              referrerpolicy: 'strict-origin-when-cross-origin'
+            })
+          )
+        ));
         scheduleNextMode(picked.duration || dm.video_fullscreen?.duration || 45);
       } else {
         const video = el('video', {
@@ -555,7 +571,9 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         activeFullscreenVideo = video;
         video.addEventListener('ended', () => advanceMode());
         video.addEventListener('error', () => advanceMode());
-        stage.appendChild(video);
+        stage.appendChild(el('div', { className: 'tv-media-frame-16x9' },
+          el('div', { className: 'tv-video-aspect-16x9' }, video)
+        ));
         scheduleNextMode(Math.max(20, (picked.duration || 60) + 15));
       }
       mainEl.appendChild(el('section', { className: 'tv-panel' }, stage));
@@ -615,10 +633,19 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     if (activeMode === 'dashboard') {
       renderMainDashboardStage();
       if (modeCycle.length > 1) {
-        const dur = eff.preset === 'media_focus'
-          ? eff.agendaSlideInterval
-          : (currentData.settings?.displayModes?.dashboard?.duration || 60);
-        scheduleNextMode(dur);
+        if (eff.preset === 'media_focus' && eff.agendaAfterFullCycle) {
+          // Tunggu 1 siklus penuh playlist multimedia selesai (onCycleComplete) agar video tidak terpotong;
+          // hanya jadwalkan fallback timer jika playlist benar-benar kosong
+          const activePl = selectActivePlaylist(currentData.media, screenConfig);
+          if (activePl.length === 0) {
+            scheduleNextMode(eff.agendaSlideInterval);
+          }
+        } else {
+          const dur = eff.preset === 'media_focus'
+            ? eff.agendaSlideInterval
+            : (currentData.settings?.displayModes?.dashboard?.duration || 60);
+          scheduleNextMode(dur);
+        }
       }
     } else {
       renderFullscreenMode(activeMode);
