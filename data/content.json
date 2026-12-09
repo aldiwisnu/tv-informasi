@@ -1,6 +1,6 @@
 {
-  "version": 4,
-  "updatedAt": "2026-12-09T04:01:45.361Z",
+  "version": 5,
+  "updatedAt": "2026-12-09T04:12:54.383Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -55,9 +55,9 @@
       }
     },
     "ticker": {
-      "speedSeconds": 38,
-      "speedPreset": "normal",
-      "speedPxPerSec": 90,
+      "speedSeconds": 76,
+      "speedPreset": "very_slow",
+      "speedPxPerSec": 45,
       "label": "INFORMASI KAMPUS",
       "websiteText": "itpln.ac.id",
       "socialText": "@itpln"
@@ -85,10 +85,10 @@
       ],
       "category": "Rapat Pimpinan",
       "priority": "high",
-      "published": true,
+      "published": false,
       "cancelled": false,
       "notes": "Data simulasi demo Humas ITPLN",
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "agd-02",
@@ -103,10 +103,10 @@
       ],
       "category": "Kunjungan Internal",
       "priority": "normal",
-      "published": true,
+      "published": false,
       "cancelled": false,
       "notes": "Simulasi agenda pagi yang telah selesai",
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "agd-03",
@@ -120,10 +120,10 @@
       ],
       "category": "Kerja Sama",
       "priority": "high",
-      "published": true,
+      "published": false,
       "cancelled": false,
       "notes": "Data simulasi demo",
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "agd-04",
@@ -138,10 +138,10 @@
       ],
       "category": "Rapat Pimpinan",
       "priority": "urgent",
-      "published": true,
+      "published": false,
       "cancelled": false,
       "notes": "Simulasi agenda sedang berlangsung",
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "agd-05",
@@ -155,191 +155,10 @@
       ],
       "category": "Kemahasiswaan",
       "priority": "high",
-      "published": true,
+      "published": false,
       "cancelled": false,
       "notes": "Simulasi agenda berlangsung bersamaan",
-      "isDemo": true
-    },
-    {
-      "id": "agd-06",
-      "date": "2026-12-08",
-      "startTime": "16:30",
-      "endTime": "18:00",
-      "title": "[DEMO] Review Anggaran Pengadaan Sarana Laboratorium 2027",
-      "location": "Ruang Rapat Keuangan Lantai 3",
-      "leaders": [
-        "Wakil Rektor II"
-      ],
-      "category": "Keuangan & SDM",
-      "priority": "high",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda segera dimulai",
-      "isDemo": true
-    },
-    {
-      "id": "agd-07",
-      "date": "2026-12-08",
-      "startTime": "18:30",
-      "endTime": "20:00",
-      "title": "[DEMO] Forum Diskusi Publikasi Ilmiah & Akreditasi Internasional",
-      "location": "Auditorium Lantai 12 Menara PLN",
-      "leaders": [
-        "Rektor",
-        "Wakil Rektor I",
-        "Wakil Rektor IV"
-      ],
-      "category": "Akademik",
-      "priority": "normal",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda akan datang malam hari",
-      "isDemo": true
-    },
-    {
-      "id": "agd-08",
-      "date": "2026-12-08",
-      "startTime": "19:30",
-      "endTime": "",
-      "title": "[DEMO] Ramah Tamah & Penyambutan Delegasi Mitra Industri Energi",
-      "location": "Executive Lounge Menara PLN",
-      "leaders": [
-        "Rektor",
-        "Wakil Rektor IV"
-      ],
-      "category": "Protokoler",
-      "priority": "normal",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda tanpa jam selesai tetap",
-      "isDemo": true
-    },
-    {
-      "id": "agd-09",
-      "date": "2026-12-08",
-      "startTime": "17:00",
-      "endTime": "18:30",
-      "title": "[DEMO] Rapat Teknis Renovasi Area Parkir Kampus (Dijadwalkan Ulang)",
-      "location": "Ruang Rapat Umum Lantai 2",
-      "leaders": [
-        "Wakil Rektor II"
-      ],
-      "category": "Sarana Prasarana",
-      "priority": "normal",
-      "published": true,
-      "cancelled": true,
-      "notes": "Dibatalkan - dijadwalkan ulang pekan depan",
-      "isDemo": true
-    },
-    {
-      "id": "agd-10",
-      "date": "2026-12-09",
-      "startTime": "09:00",
-      "endTime": "11:00",
-      "title": "[DEMO] Sidang Terbuka & Orasi Ilmiah Transisi Energi Berkelanjutan",
-      "location": "Auditorium Lantai 12 Menara PLN",
-      "leaders": [
-        "Rektor",
-        "Wakil Rektor I",
-        "Wakil Rektor II",
-        "Wakil Rektor III",
-        "Wakil Rektor IV"
-      ],
-      "category": "Seremonial",
-      "priority": "urgent",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda besok",
-      "isDemo": true
-    },
-    {
-      "id": "agd-11",
-      "date": "2026-12-09",
-      "startTime": "13:00",
-      "endTime": "15:00",
-      "title": "[DEMO] Evaluasi Kurikulum Merdeka Belajar & Magang Industri",
-      "location": "Ruang Rapat Akademik Lantai 3",
-      "leaders": [
-        "Wakil Rektor I"
-      ],
-      "category": "Akademik",
-      "priority": "normal",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda besok",
-      "isDemo": true
-    },
-    {
-      "id": "agd-12",
-      "date": "2026-12-09",
-      "startTime": "14:00",
-      "endTime": "16:00",
-      "title": "[DEMO] Koordinasi Penyaluran Beasiswa Mahasiswa Berprestasi",
-      "location": "Ruang Rapat Kemahasiswaan Lantai 2",
-      "leaders": [
-        "Wakil Rektor III"
-      ],
-      "category": "Kemahasiswaan",
-      "priority": "normal",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda besok",
-      "isDemo": true
-    },
-    {
-      "id": "agd-13",
-      "date": "2026-12-15",
-      "startTime": "08:30",
-      "endTime": "11:30",
-      "title": "[DEMO] Rapat Kerja Tahunan & Rencana Strategis ITPLN 2027",
-      "location": "Auditorium Utama Menara PLN",
-      "leaders": [
-        "Rektor",
-        "Wakil Rektor I",
-        "Wakil Rektor II"
-      ],
-      "category": "Rapat Pimpinan",
-      "priority": "high",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda minggu depan",
-      "isDemo": true
-    },
-    {
-      "id": "agd-14",
-      "date": "2026-12-15",
-      "startTime": "13:30",
-      "endTime": "15:30",
-      "title": "[DEMO] Penandatanganan MoU Pengembangan Riset Kendaraan Listrik",
-      "location": "Ruang Nusantara Lantai 3",
-      "leaders": [
-        "Rektor",
-        "Wakil Rektor IV"
-      ],
-      "category": "Kerja Sama",
-      "priority": "high",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda minggu depan",
-      "isDemo": true
-    },
-    {
-      "id": "agd-15",
-      "date": "2026-12-16",
-      "startTime": "10:00",
-      "endTime": "12:00",
-      "title": "[DEMO] Pelatihan Protokoler & Kehumasan Sivitas Akademika",
-      "location": "Ruang Seminar Lantai 6",
-      "leaders": [
-        "Wakil Rektor III",
-        "Wakil Rektor IV"
-      ],
-      "category": "Humas & Protokol",
-      "priority": "normal",
-      "published": true,
-      "cancelled": false,
-      "notes": "Simulasi agenda minggu depan",
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "agd-16",
@@ -362,18 +181,20 @@
   "media": [
     {
       "id": "med-vid-01",
-      "title": "[DEMO] Video Udara & Profil Kampus Institut Teknologi PLN",
-      "subtitle": "Dokumentasi Profil Kampus ITPLN",
+      "title": "[COBA] TV Wall Cinematic Kampus Institut Teknologi PLN",
+      "subtitle": "",
       "type": "youtube",
       "category": "Video Profil",
-      "url": "https://www.youtube.com/watch?v=-E8ggVxZIvk",
+      "url": "https://youtu.be/qd6OuLsuo88",
       "duration": 25,
       "order": 1,
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "orientation": "landscape",
       "active": true,
-      "isDemo": true
+      "isDemo": false,
+      "description": "",
+      "eventId": "evt-01"
     },
     {
       "id": "med-pos-01",
@@ -387,21 +208,6 @@
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "orientation": "landscape",
-      "active": true,
-      "isDemo": true
-    },
-    {
-      "id": "med-pos-02",
-      "title": "[DEMO] Poster Portrait Seminar Nasional Transisi Energi",
-      "subtitle": "Contoh Tampilan Poster Portrait Tanpa Terpotong",
-      "type": "poster",
-      "category": "Poster Kegiatan",
-      "url": "./assets/posters/poster-seminar-energi.svg",
-      "duration": 12,
-      "order": 3,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "portrait",
       "active": true,
       "isDemo": true
     },
@@ -438,7 +244,7 @@
     },
     {
       "id": "med-ach-01",
-      "title": "[DEMO] Juara 1 Inovasi Smart Grid & Robotika Nasional",
+      "title": "[COBA] Juara 1 Inovasi Smart Grid & Robotika Nasional",
       "subtitle": "Tim Mahasiswa FKET Institut Teknologi PLN (Simulasi)",
       "description": "Apresiasi atas karya inovasi monitoring jaringan distribusi cerdas berbasis IoT dan energi surya pada ajang kompetisi mahasiswa tingkat nasional (data demo).",
       "type": "achievement",
@@ -450,97 +256,8 @@
       "endDate": "2027-12-31",
       "orientation": "landscape",
       "active": true,
-      "isDemo": true
-    },
-    {
-      "id": "med-pos-03",
-      "title": "[DEMO] Poster Informasi Gladi Bersih & Wisuda ITPLN",
-      "subtitle": "Layanan Akademik Kampus",
-      "type": "poster",
-      "category": "Poster Kegiatan",
-      "url": "./assets/posters/poster-wisuda.svg",
-      "duration": 12,
-      "order": 7,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "landscape",
-      "active": true,
-      "isDemo": true
-    },
-    {
-      "id": "med-pos-04",
-      "title": "[DEMO] Poster Portrait Program Beasiswa Unggulan Energi",
-      "subtitle": "Biro Kemahasiswaan ITPLN (Data Simulasi)",
-      "type": "poster",
-      "category": "Poster Kegiatan",
-      "url": "./assets/posters/poster-beasiswa.svg",
-      "duration": 12,
-      "order": 8,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "portrait",
-      "active": true,
-      "isDemo": true
-    },
-    {
-      "id": "med-pos-05",
-      "title": "[DEMO] Poster Prestasi Mahasiswa Ksatria Petir",
-      "subtitle": "Publikasi Apresiasi Mahasiswa (Data Simulasi)",
-      "type": "poster",
-      "category": "Prestasi Mahasiswa",
-      "url": "./assets/posters/poster-prestasi-robotika.svg",
-      "duration": 10,
-      "order": 9,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "landscape",
-      "active": true,
-      "isDemo": true
-    },
-    {
-      "id": "med-vid-02",
-      "title": "[DEMO] Video Profil Fakultas & Laboratorium Energi",
-      "subtitle": "Video Kompilasi Kampus (YouTube Embed)",
-      "type": "youtube",
-      "category": "Video Kompilasi",
-      "url": "https://www.youtube.com/watch?v=-E8ggVxZIvk",
-      "duration": 20,
-      "order": 10,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "landscape",
-      "active": true,
-      "isDemo": true
-    },
-    {
-      "id": "med-vid-03",
-      "title": "[DEMO] Video Sorotan Riset Transisi Energi ITPLN",
-      "subtitle": "Dokumentasi Kegiatan Kampus",
-      "type": "youtube",
-      "category": "Video Profil",
-      "url": "https://www.youtube.com/watch?v=-E8ggVxZIvk",
-      "duration": 20,
-      "order": 11,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "landscape",
-      "active": false,
-      "isDemo": true
-    },
-    {
-      "id": "med-vid-04",
-      "title": "[DEMO] Video Kompilasi Kehidupan Kampus & Kemahasiswaan",
-      "subtitle": "Dokumentasi Humas ITPLN",
-      "type": "youtube",
-      "category": "Video Kompilasi",
-      "url": "https://www.youtube.com/watch?v=-E8ggVxZIvk",
-      "duration": 20,
-      "order": 12,
-      "startDate": "2026-01-01",
-      "endDate": "2027-12-31",
-      "orientation": "landscape",
-      "active": false,
-      "isDemo": true
+      "isDemo": false,
+      "eventId": "evt-01"
     },
     {
       "id": "med-vid-05",
@@ -637,8 +354,8 @@
       "priority": "normal",
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "ann-03",
@@ -649,8 +366,8 @@
       "priority": "high",
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "ann-04",
@@ -661,8 +378,8 @@
       "priority": "normal",
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "ann-05",
@@ -673,8 +390,8 @@
       "priority": "normal",
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "ann-prio-01",
