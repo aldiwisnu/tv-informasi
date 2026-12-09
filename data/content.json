@@ -1,6 +1,6 @@
 {
-  "version": 6,
-  "updatedAt": "2026-12-09T08:53:31.946Z",
+  "version": 7,
+  "updatedAt": "2026-12-09T08:56:04.385Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -460,7 +460,7 @@
       "active": true,
       "layoutPreset": "media_focus",
       "leftColumnWidth": 42,
-      "agendaSlideInterval": 250,
+      "agendaSlideInterval": 60,
       "agendaSlideDuration": 30,
       "agendaAfterFullCycle": true,
       "mediaDurations": {}
