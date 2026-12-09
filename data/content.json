@@ -1,6 +1,6 @@
 {
-  "version": 3,
-  "updatedAt": "2026-12-08T11:52:58.838Z",
+  "version": 4,
+  "updatedAt": "2026-12-09T04:01:45.361Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -692,12 +692,12 @@
   "events": [
     {
       "id": "evt-01",
-      "title": "[DEMO] Wisuda Sarjana & Diploma ITPLN 2026",
+      "title": "[COBA] Coffee Morning & Townhall Meeting",
       "subtitle": "Menuju Hari Pelaksanaan Prosesi Wisuda",
-      "targetDate": "2026-12-22T08:00:00+07:00",
-      "location": "Auditorium Utama Menara PLN",
+      "targetDate": "2026-12-11T08:00:00+07:00",
+      "location": "Lobby Timur ITPLN",
       "active": true,
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "evt-02",
@@ -705,8 +705,8 @@
       "subtitle": "Kolaborasi Akademisi & Industri Ketenagalistrikan",
       "targetDate": "2027-01-18T09:00:00+07:00",
       "location": "Auditorium Lantai 12 Menara PLN",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "evt-03",
@@ -714,8 +714,8 @@
       "subtitle": "Penerimaan Mahasiswa Baru Institut Teknologi PLN",
       "targetDate": "2027-02-01T08:00:00+07:00",
       "location": "Portal infopmb.itpln.ac.id",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     }
   ],
   "screens": [
