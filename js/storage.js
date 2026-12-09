@@ -24,11 +24,14 @@ export function getDefaultSettings() {
     defaultPosterUrl: './assets/images/default-poster.svg',
     githubRepoUrl: 'https://github.com/aldiwisnu/tv-informasi',
     layout: {
+      defaultPreset: 'split',
       headerHeight: 10,
       mainHeight: 82,
       footerHeight: 8,
       leftColumnWidth: 40,
-      rightColumnWidth: 60
+      rightColumnWidth: 60,
+      agendaSlideInterval: 60,
+      agendaSlideDuration: 15
     },
     agenda: {
       soonThresholdMinutes: 15,

@@ -189,17 +189,21 @@ function formatCountdownText(minutes) {
  * Controller Panel Agenda TV dengan auto-pagination & pembaruan status otomatis.
  */
 export class AgendaPanelController {
-  constructor({ mountEl, agendas, events, settings, screenConfig }) {
+  constructor({ mountEl, agendas, events, settings, screenConfig, fullscreenGrid = false, compact = false, slideDurationSec = 0 }) {
     this.mountEl = mountEl;
     this.agendas = agendas || [];
     this.events = events || [];
     this.settings = settings || {};
     this.screenConfig = screenConfig || {};
+    this.fullscreenGrid = Boolean(fullscreenGrid);
+    this.compact = Boolean(compact);
+    this.slideDurationSec = Number(slideDurationSec) || 0;
 
     this.pageIndex = 0;
     this.activeScope = 'today';
     this.pageTimer = null;
     this.statusTimer = null;
+    this.progressTimer = null;
     this.lastDateStr = getNowWIB().dateStr;
   }
 
@@ -232,13 +236,19 @@ export class AgendaPanelController {
   destroy() {
     if (this.pageTimer) window.clearInterval(this.pageTimer);
     if (this.statusTimer) window.clearInterval(this.statusTimer);
+    if (this.progressTimer) window.clearInterval(this.progressTimer);
     this.pageTimer = null;
     this.statusTimer = null;
+    this.progressTimer = null;
   }
 
   _getAdaptiveItemsPerPage() {
+    if (this.fullscreenGrid) {
+      return window.innerHeight <= 800 ? 4 : 6;
+    }
     const configured = Number(this.settings?.agenda?.itemsPerPage || 4);
     const clamped = Math.max(3, Math.min(5, configured));
+    if (this.compact) return Math.min(clamped, 3);
     if (window.innerHeight <= 800) return Math.min(clamped, 3);
     if (window.innerHeight >= 1800) return Math.min(5, Math.max(clamped, 4));
     return clamped;
@@ -350,7 +360,7 @@ export class AgendaPanelController {
     ]);
 
     // Body: Agenda Cards
-    const body = el('div', { className: 'tv-agenda-body' });
+    const body = el('div', { className: this.fullscreenGrid ? 'tv-agenda-body agenda-fullscreen-grid' : 'tv-agenda-body' });
     for (const item of currentPage.items) {
       const st = item._status;
       const showDatePrefix = currentPage.scope !== 'today';
@@ -399,6 +409,18 @@ export class AgendaPanelController {
     this.mountEl.appendChild(panelHeader);
     this.mountEl.appendChild(summaryBar);
     this.mountEl.appendChild(body);
+    if (this.slideDurationSec > 0) {
+      if (this.progressTimer) window.clearInterval(this.progressTimer);
+      const fill = el('div', { className: 'tv-agenda-slide-progress-fill' });
+      const bar = el('div', { className: 'tv-agenda-slide-progress' }, fill);
+      const startMs = Date.now();
+      const totalMs = this.slideDurationSec * 1000;
+      this.progressTimer = window.setInterval(() => {
+        const pct = Math.min(100, ((Date.now() - startMs) / totalMs) * 100);
+        fill.style.width = `${pct}%`;
+      }, 250);
+      this.mountEl.appendChild(bar);
+    }
     this.mountEl.appendChild(footer);
   }
 

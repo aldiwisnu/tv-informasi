@@ -1875,10 +1875,17 @@ function buildSettingsView({ rerender, router }) {
   const defPosterIn = el('input', { type: 'text', className: 'form-input', value: s.defaultPosterUrl || '' });
   const repoIn = el('input', { type: 'text', className: 'form-input', value: s.githubRepoUrl || '' });
 
-  // Layout
+  // Layout (Acuan Default untuk seluruh layar)
+  const defaultPresetSel = el('select', { className: 'form-select' }, [
+    el('option', { value: 'split', text: 'Split 2 Kolom (Agenda Kiri + Multimedia Kanan)', selected: (s.layout.defaultPreset || 'split') === 'split' }),
+    el('option', { value: 'media_focus', text: 'Fokus Informasi & Multimedia Penuh + Slide Agenda Singkat', selected: s.layout.defaultPreset === 'media_focus' }),
+    el('option', { value: 'media_only', text: 'Hanya Informasi & Multimedia Penuh (100%)', selected: s.layout.defaultPreset === 'media_only' })
+  ]);
   const headerHIn = el('input', { type: 'number', min: '8', max: '16', className: 'form-input', value: String(s.layout.headerHeight) });
   const footerHIn = el('input', { type: 'number', min: '6', max: '14', className: 'form-input', value: String(s.layout.footerHeight) });
-  const leftWIn = el('input', { type: 'number', min: '28', max: '60', className: 'form-input', value: String(s.layout.leftColumnWidth) });
+  const leftWIn = el('input', { type: 'number', min: '22', max: '60', className: 'form-input', value: String(s.layout.leftColumnWidth) });
+  const slideIntIn = el('input', { type: 'number', min: '15', max: '300', className: 'form-input', value: String(s.layout.agendaSlideInterval ?? 60) });
+  const slideDurIn = el('input', { type: 'number', min: '8', max: '120', className: 'form-input', value: String(s.layout.agendaSlideDuration ?? 15) });
 
   // Agenda
   const soonIn = el('input', { type: 'number', min: '5', max: '60', className: 'form-input', value: String(s.agenda.soonThresholdMinutes) });
@@ -1928,14 +1935,23 @@ function buildSettingsView({ rerender, router }) {
 
       const h = Math.max(8, Math.min(16, Number(headerHIn.value) || 10));
       const f = Math.max(6, Math.min(14, Number(footerHIn.value) || 8));
-      const lw = Math.max(28, Math.min(60, Number(leftWIn.value) || 40));
+      const lw = Math.max(22, Math.min(60, Number(leftWIn.value) || 40));
 
       s.institutionName = instIn.value.trim() || 'Institut Teknologi PLN';
       s.displayTitle = titleIn.value.trim() || 'TV Informasi Kampus';
       s.logoUrl = logoIn.value.trim() || './assets/images/logo-itpln.png';
       s.defaultPosterUrl = defPosterIn.value.trim() || './assets/images/default-poster.svg';
-      s.githubRepoUrl = repoIn.value.trim() || 'https://github.com/';
-      s.layout = { headerHeight: h, mainHeight: 100 - h - f, footerHeight: f, leftColumnWidth: lw, rightColumnWidth: 100 - lw };
+      s.githubRepoUrl = repoIn.value.trim() || 'https://github.com/aldiwisnu/tv-informasi';
+      s.layout = {
+        defaultPreset: defaultPresetSel.value || 'split',
+        headerHeight: h,
+        mainHeight: 100 - h - f,
+        footerHeight: f,
+        leftColumnWidth: lw,
+        rightColumnWidth: 100 - lw,
+        agendaSlideInterval: Math.max(15, Number(slideIntIn.value) || 60),
+        agendaSlideDuration: Math.max(8, Number(slideDurIn.value) || 15)
+      };
       s.agenda = {
         ...s.agenda,
         soonThresholdMinutes: Math.max(5, Number(soonIn.value) || 15),
@@ -1964,12 +1980,29 @@ function buildSettingsView({ rerender, router }) {
     }
   }, [createIcon('checkCircle', 16), el('span', { text: 'Simpan Pengaturan' })]);
 
+  const describeScreenLayout = (sc) => {
+    const p = sc.layoutPreset || 'inherit';
+    if (p === 'media_focus') {
+      const dur = sc.agendaSlideDuration || s.layout.agendaSlideDuration || 15;
+      const intv = sc.agendaSlideInterval || s.layout.agendaSlideInterval || 60;
+      return { text: `Fokus Multimedia (${intv}d) + Agenda (${dur}d)`, variant: 'navy' };
+    }
+    if (p === 'media_only') {
+      return { text: 'Multimedia Penuh 100%', variant: 'blue' };
+    }
+    if (p === 'split') {
+      const lw = Math.max(22, Math.min(60, Number(sc.leftColumnWidth || s.layout.leftColumnWidth || 40)));
+      return { text: `Split Agenda ${lw}% / Media ${100 - lw}%`, variant: 'toska' };
+    }
+    return { text: 'Ikuti Default Utama', variant: 'slate' };
+  };
+
   // --- SECTION MULTI-SCREEN ---
   const screensCard = el('div', { className: 'card p-5 space-y-3' }, [
     el('div', { className: 'flex flex-wrap items-center justify-between gap-2' }, [
       el('div', {}, [
         el('h2', { className: 'text-base font-extrabold text-[#035B71]', text: 'Konfigurasi Multiple Layar TV (#/tv?screen=...)' }),
-        el('p', { className: 'text-xs text-[#52607A]', text: 'Setiap layar TV menggunakan file content.json yang sama dengan filter agenda, playlist, dan running text masing-masing.' })
+        el('p', { className: 'text-xs text-[#52607A]', text: 'Setiap layar TV mengacu pada Layar Utama (Default), tetapi dapat diatur komposisi khusus (misal Lobby: Fokus Multimedia + Slide Agenda Singkat; Rektorat: Split 40/60).' })
       ]),
       el('button', {
         type: 'button', className: 'btn btn-primary btn-sm',
@@ -1980,38 +2013,43 @@ function buildSettingsView({ rerender, router }) {
       el('thead', {}, el('tr', {}, [
         el('th', { text: 'ID Route' }),
         el('th', { text: 'Nama & Lokasi' }),
+        el('th', { text: 'Komposisi Layar' }),
         el('th', { text: 'Filter Pimpinan' }),
-        el('th', { text: 'Mode Utama Selalu Tampil' }),
+        el('th', { text: 'Rotasi Layar Penuh' }),
         el('th', { text: 'Aksi' })
       ])),
-      el('tbody', {}, (adminStore.draft.screens || []).map((sc) => el('tr', {}, [
-        el('td', { className: 'font-mono text-xs font-bold text-[#035B71]', text: `#/tv?screen=${sc.id}` }),
-        el('td', {}, [
-          el('div', { className: 'font-bold text-[#172033]', text: sc.name }),
-          el('div', { className: 'text-xs text-[#52607A]', text: sc.location || '-' })
-        ]),
-        el('td', { className: 'text-xs', text: sc.leaderFilter?.length ? sc.leaderFilter.join(', ') : 'Semua Pimpinan' }),
-        el('td', {}, formatStatusChip(sc.alwaysShowMainDashboard !== false ? 'Ya (Default)' : 'Rotasi Fullscreen', sc.alwaysShowMainDashboard !== false ? 'toska' : 'amber')),
-        el('td', { className: 'whitespace-nowrap' }, el('div', { className: 'flex gap-1.5' }, [
-          el('button', {
-            type: 'button', className: 'btn btn-outline btn-sm', title: 'Buka Preview Layar Ini',
-            onClick: () => router.navigate('/tv', { screen: sc.id, preview: '1' })
-          }, createIcon('tv', 14)),
-          el('button', { type: 'button', className: 'btn btn-outline btn-sm', title: 'Edit', onClick: () => openScreenModal(sc, rerender) }, createIcon('edit', 14)),
-          sc.id !== 'default'
-            ? el('button', {
-                type: 'button', className: 'btn btn-danger btn-sm', title: 'Hapus',
-                onClick: async () => {
-                  const ok = await confirmDialog({ title: 'Hapus Konfigurasi Layar?', message: `Hapus layar "${sc.name}"?`, confirmLabel: 'Hapus', danger: true });
-                  if (!ok) return;
-                  adminStore.draft.screens = adminStore.draft.screens.filter((x) => x.id !== sc.id);
-                  commitDraft(true, 'Konfigurasi layar dihapus.');
-                  rerender();
-                }
-              }, createIcon('trash', 14))
-            : null
-        ]))
-      ])))
+      el('tbody', {}, (adminStore.draft.screens || []).map((sc) => {
+        const lBadge = describeScreenLayout(sc);
+        return el('tr', {}, [
+          el('td', { className: 'font-mono text-xs font-bold text-[#035B71]', text: `#/tv?screen=${sc.id}` }),
+          el('td', {}, [
+            el('div', { className: 'font-bold text-[#172033]', text: sc.name }),
+            el('div', { className: 'text-xs text-[#52607A]', text: sc.location || '-' })
+          ]),
+          el('td', {}, formatStatusChip(lBadge.text, lBadge.variant)),
+          el('td', { className: 'text-xs', text: sc.leaderFilter?.length ? sc.leaderFilter.join(', ') : 'Semua Pimpinan' }),
+          el('td', {}, formatStatusChip(sc.alwaysShowMainDashboard !== false ? 'Tetap Utama' : 'Rotasi Penuh', sc.alwaysShowMainDashboard !== false ? 'toska' : 'amber')),
+          el('td', { className: 'whitespace-nowrap' }, el('div', { className: 'flex gap-1.5' }, [
+            el('button', {
+              type: 'button', className: 'btn btn-outline btn-sm', title: 'Buka Preview Layar Ini',
+              onClick: () => router.navigate('/tv', { screen: sc.id, preview: '1' })
+            }, createIcon('tv', 14)),
+            el('button', { type: 'button', className: 'btn btn-outline btn-sm', title: 'Edit', onClick: () => openScreenModal(sc, rerender) }, createIcon('edit', 14)),
+            sc.id !== 'default'
+              ? el('button', {
+                  type: 'button', className: 'btn btn-danger btn-sm', title: 'Hapus',
+                  onClick: async () => {
+                    const ok = await confirmDialog({ title: 'Hapus Konfigurasi Layar?', message: `Hapus layar "${sc.name}"?`, confirmLabel: 'Hapus', danger: true });
+                    if (!ok) return;
+                    adminStore.draft.screens = adminStore.draft.screens.filter((x) => x.id !== sc.id);
+                    commitDraft(true, 'Konfigurasi layar dihapus.');
+                    rerender();
+                  }
+                }, createIcon('trash', 14))
+              : null
+          ]))
+        ]);
+      }))
     ]))
   ]);
 
@@ -2074,11 +2112,16 @@ function buildSettingsView({ rerender, router }) {
         el('div', { className: 'md:col-span-2' }, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'URL Repository GitHub (untuk tombol buka repo)' }), repoIn])
       ]),
       el('div', { className: 'border-t border-[#D9E2EC] pt-4' }, [
-        el('h3', { className: 'text-sm font-extrabold text-[#035B71] mb-3', text: 'Komposisi Layar & Engine Agenda' }),
+        el('h3', { className: 'text-sm font-extrabold text-[#035B71] mb-3', text: 'Komposisi Layar (Acuan Default) & Engine Agenda' }),
+        el('div', { className: 'grid grid-cols-1 md:grid-cols-3 gap-3 mb-3' }, [
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Mode Komposisi Default Layar Utama' }), defaultPresetSel]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Tampil Multimedia → Slide Agenda (dtk)' }), slideIntIn]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Durasi Slide Agenda Singkat (dtk)' }), slideDurIn])
+        ]),
         el('div', { className: 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3' }, [
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Header (%)' }), headerHIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Footer (%)' }), footerHIn]),
-          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Kolom Agenda (%)' }), leftWIn]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Kolom Agenda (22-60%)' }), leftWIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Segera Dimulai (mnt)' }), soonIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Agenda/Halaman (3-5)' }), perPageIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Ganti Halaman (dtk)' }), pageSecIn])
@@ -2122,10 +2165,15 @@ function buildSettingsView({ rerender, router }) {
 
 function openScreenModal(existing, rerender) {
   const isEdit = Boolean(existing);
+  const globalLayout = adminStore.draft.settings?.layout || {};
   const st = existing ? deepClone(existing) : {
     id: '',
     name: '',
     location: '',
+    layoutPreset: 'inherit',
+    leftColumnWidth: globalLayout.leftColumnWidth || 40,
+    agendaSlideInterval: globalLayout.agendaSlideInterval || 60,
+    agendaSlideDuration: globalLayout.agendaSlideDuration || 15,
     leaderFilter: [],
     mediaIds: [],
     tickerIds: [],
@@ -2137,6 +2185,59 @@ function openScreenModal(existing, rerender) {
   const nameIn = el('input', { type: 'text', className: 'form-input', value: st.name, placeholder: 'Nama tampilan layar' });
   const locIn = el('input', { type: 'text', className: 'form-input', value: st.location || '', placeholder: 'Lokasi fisik TV' });
   const alwaysCb = el('input', { type: 'checkbox', checked: st.alwaysShowMainDashboard !== false });
+
+  // Komposisi Layar Khusus Per-Screen
+  const initialPreset = st.layoutPreset || 'inherit';
+  const presetSel = el('select', { className: 'form-select' }, [
+    el('option', { value: 'inherit', text: 'Ikuti Layar Utama (Default)', selected: initialPreset === 'inherit' }),
+    el('option', { value: 'split', text: 'Split 2 Kolom — Kustom Proporsi Agenda / Multimedia', selected: initialPreset === 'split' }),
+    el('option', { value: 'media_focus', text: 'Fokus Multimedia Penuh (100%) + Slide Agenda Singkat', selected: initialPreset === 'media_focus' }),
+    el('option', { value: 'media_only', text: 'Hanya Informasi & Multimedia Penuh (100%)', selected: initialPreset === 'media_only' })
+  ]);
+
+  const initLeftW = Math.max(22, Math.min(60, Number(st.leftColumnWidth || globalLayout.leftColumnWidth || 30)));
+  const splitRatioText = el('div', {
+    className: 'text-xs font-bold text-[#035B71] tabular-nums',
+    text: `Agenda Kiri ${initLeftW}%  |  Informasi & Multimedia Kanan ${100 - initLeftW}%`
+  });
+  const splitRange = el('input', {
+    type: 'range',
+    min: '22',
+    max: '60',
+    step: '2',
+    value: String(initLeftW),
+    className: 'w-full accent-[#035B71] cursor-pointer',
+    onInput: (e) => {
+      const v = Number(e.target.value);
+      splitRatioText.textContent = `Agenda Kiri ${v}%  |  Informasi & Multimedia Kanan ${100 - v}%`;
+    }
+  });
+  const splitConfigBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2' }, [
+    splitRatioText,
+    splitRange,
+    el('div', { className: 'flex justify-between text-[11px] text-[#4C6773]' }, [
+      el('span', { text: 'Agenda Ramping (22% / Media 78%)' }),
+      el('span', { text: 'Agenda Besar (60% / Media 40%)' })
+    ])
+  ]);
+
+  const scIntervalIn = el('input', { type: 'number', min: '15', max: '300', className: 'form-input', value: String(st.agendaSlideInterval || globalLayout.agendaSlideInterval || 60) });
+  const scDurationIn = el('input', { type: 'number', min: '8', max: '120', className: 'form-input', value: String(st.agendaSlideDuration || globalLayout.agendaSlideDuration || 15) });
+  const focusConfigBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2' }, [
+    el('div', { className: 'text-xs font-bold text-[#035B71]', text: 'Pengaturan Rotasi Multimedia Penuh ↔ Slide Agenda Singkat' }),
+    el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' }, [
+      el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Multimedia Penuh (dtk)' }), scIntervalIn]),
+      el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Slide Agenda Singkat (dtk)' }), scDurationIn])
+    ])
+  ]);
+
+  const syncPresetBoxes = () => {
+    const val = presetSel.value;
+    splitConfigBox.classList.toggle('hidden', val !== 'split');
+    focusConfigBox.classList.toggle('hidden', val !== 'media_focus');
+  };
+  presetSel.addEventListener('change', syncPresetBoxes);
+  syncPresetBoxes();
 
   const leaderCbs = LEADERS_LIST.map((l) => {
     const cb = el('input', { type: 'checkbox', checked: (st.leaderFilter || []).includes(l) });
@@ -2155,6 +2256,12 @@ function openScreenModal(existing, rerender) {
         el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Nama Layar *' }), nameIn])
       ]),
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Lokasi Fisik' }), locIn]),
+      el('div', { className: 'space-y-2 pt-1' }, [
+        el('label', { className: 'block text-xs font-bold text-[#035B71]', text: 'Komposisi Layar Khusus' }),
+        presetSel,
+        splitConfigBox,
+        focusConfigBox
+      ]),
       el('div', {}, [
         el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Filter Pimpinan (kosong = tampilkan semua)' }),
         el('div', { className: 'flex flex-wrap gap-2' }, leaderCbs.map((x) => x.node))
@@ -2163,7 +2270,7 @@ function openScreenModal(existing, rerender) {
         el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Playlist Khusus Layar Ini (kosong = semua media aktif)' }),
         el('div', { className: 'max-h-36 overflow-y-auto border rounded-lg p-2 bg-slate-50 space-y-1' }, mediaCbs.map((x) => x.node))
       ]),
-      el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [alwaysCb, el('span', { text: 'Selalu tampilkan Dashboard Utama pada layar ini' })])
+      el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [alwaysCb, el('span', { text: 'Selalu tampilkan tampilan utama (nonaktifkan jika ingin rotasi Berita/Poster Fullscreen)' })])
     ]),
     footerNodes: [
       el('button', { type: 'button', className: 'btn btn-outline', text: 'Batal', onClick: () => close() }),
@@ -2180,6 +2287,10 @@ function openScreenModal(existing, rerender) {
             id: cleanId,
             name: nameIn.value.trim(),
             location: locIn.value.trim(),
+            layoutPreset: presetSel.value || 'inherit',
+            leftColumnWidth: Math.max(22, Math.min(60, Number(splitRange.value) || 40)),
+            agendaSlideInterval: Math.max(15, Number(scIntervalIn.value) || 60),
+            agendaSlideDuration: Math.max(8, Number(scDurationIn.value) || 15),
             leaderFilter: leaderCbs.filter((x) => x.cb.checked).map((x) => x.l),
             mediaIds: mediaCbs.filter((x) => x.cb.checked).map((x) => x.id),
             alwaysShowMainDashboard: alwaysCb.checked,

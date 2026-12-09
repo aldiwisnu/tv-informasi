@@ -1481,3 +1481,46 @@ body.tv-mode-active {
   padding: 0 12px;
   gap: 10px;
 }
+
+/* ==========================================================================
+   KOMPOSISI LAYAR PER-SCREEN: COMPACT AGENDA SPLIT & BRIEF AGENDA FULLSCREEN
+   ========================================================================== */
+.tv-main.compact-agenda .tv-panel-title {
+  font-size: clamp(0.86rem, 1.08vw, 2rem);
+}
+
+.tv-main.compact-agenda .tv-agenda-title {
+  font-size: clamp(0.84rem, 1.02vw, 1.9rem);
+}
+
+.tv-main.compact-agenda .tv-agenda-time {
+  font-size: clamp(0.76rem, 0.92vw, 1.7rem);
+}
+
+.tv-main.compact-agenda .tv-agenda-location,
+.tv-main.compact-agenda .tv-leader-chip,
+.tv-main.compact-agenda .tv-status-badge {
+  font-size: clamp(0.64rem, 0.72vw, 1.32rem);
+}
+
+.tv-agenda-body.agenda-fullscreen-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: clamp(12px, 1.3vw, 28px);
+}
+
+.tv-agenda-slide-progress {
+  width: 100%;
+  height: clamp(4px, 0.45vh, 8px);
+  background: rgba(3, 91, 113, 0.14);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.tv-agenda-slide-progress-fill {
+  height: 100%;
+  background: var(--color-toska);
+  width: 0%;
+  transition: width 0.25s linear;
+}
