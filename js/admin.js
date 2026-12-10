@@ -1573,7 +1573,7 @@ function buildInstagramTabView({ rerender, registerObjectUrl }) {
       ]),
       el('p', {
         className: 'text-xs text-[#52607A]',
-        text: 'Tambahkan postingan Instagram berupa Kartu Foto + Caption (paling tajam & anti-blokir di TV) atau tempel URL Embed Instagram (instagram.com/p/... atau /reel/...). Jika daftar ini kosong, TV otomatis menampilkan highlight kampus @itpln.'
+        text: 'Agar 100% tampil otomatis di TV (tanpa diblokir Meta X-Frame-Options & tanpa perlu klik play): gunakan Mode Reels (upload file MP4 atau link YouTube Shorts — autoplay tanpa suara) atau Mode Feed Foto / Carousel. Mode Embed Link Instagram sering ditolak oleh browser karena kebijakan keamanan Instagram.'
       })
     ]),
     el('button', {
@@ -1605,7 +1605,12 @@ function buildInstagramTabView({ rerender, registerObjectUrl }) {
           el('div', { className: 'font-bold text-[#172033]', text: item.title || '(Tanpa judul)' }),
           el('div', { className: 'text-xs text-[#52607A] line-clamp-2', text: item.caption || item.postUrl || '-' })
         ]),
-        el('td', {}, formatStatusChip(item.displayMode === 'embed' ? 'Embed URL IG' : 'Kartu Foto', item.displayMode === 'embed' ? 'amber' : 'toska')),
+        el('td', {}, formatStatusChip(
+          item.displayMode === 'reel'
+            ? 'Reels Video'
+            : (item.displayMode === 'embed' ? 'Embed Link IG' : 'Feed Foto'),
+          item.displayMode === 'reel' ? 'navy' : (item.displayMode === 'embed' ? 'amber' : 'toska')
+        )),
         el('td', { className: 'text-xs whitespace-nowrap text-[#52607A]', text: item.date ? formatDateStrIndo(item.date) : '-' }),
         el('td', {}, el('button', {
           type: 'button',
@@ -1662,13 +1667,20 @@ function buildInstagramTabView({ rerender, registerObjectUrl }) {
 }
 
 function openInstagramPreviewModal(item) {
-  const previewWrap = el('div', { style: { height: '460px', display: 'flex', flexDirection: 'column' } },
-    buildInstagramPostCard(item, { compact: false })
-  );
+  const built = buildInstagramPostCard(item, { compact: false, returnCleanup: true });
+  const previewWrap = el('div', { style: { height: '480px', display: 'flex', flexDirection: 'column' } }, built.node);
   const close = openModal({
     title: `Preview Instagram: ${item.title || '@itpln'}`,
     bodyNode: previewWrap,
-    footerNodes: [el('button', { type: 'button', className: 'btn btn-primary', text: 'Tutup', onClick: () => close() })]
+    footerNodes: [el('button', {
+      type: 'button',
+      className: 'btn btn-primary',
+      text: 'Tutup',
+      onClick: () => {
+        built.cleanup();
+        close();
+      }
+    })]
   });
 }
 
@@ -1678,34 +1690,103 @@ function openInstagramModal(existing, rerender, registerObjectUrl) {
   const st = existing ? deepClone(existing) : {
     id: generateId('igp'),
     handle: '@itpln',
-    displayMode: 'card',
+    displayMode: 'reel',
     title: '',
     caption: '',
     image: './assets/images/bg-gedung-itpln.jpg',
+    images: [],
+    videoUrl: '',
     postUrl: 'https://www.instagram.com/itpln/',
-    category: 'Kegiatan Kampus',
+    category: 'Reels @itpln',
     date: todayStr,
     order: (adminStore.draft.instagramPosts?.length || 0) + 1,
     active: true
   };
 
   const modeSel = el('select', { className: 'form-select' }, [
-    el('option', { value: 'card', text: 'Kartu Foto + Caption (Rekomendasi TV Signage — anti blokir)', selected: st.displayMode !== 'embed' }),
-    el('option', { value: 'embed', text: 'Embed Langsung Link Postingan / Reel Instagram', selected: st.displayMode === 'embed' })
+    el('option', { value: 'reel', text: 'Reels Video — MP4 / YouTube Shorts (Autoplay Tanpa Suara • Rekomendasi TV)', selected: st.displayMode === 'reel' }),
+    el('option', { value: 'card', text: 'Feed Foto / Carousel — Gambar + Caption (100% Anti-Blokir • Rekomendasi TV)', selected: st.displayMode === 'card' || !st.displayMode }),
+    el('option', { value: 'embed', text: 'Embed Link Instagram Langsung (Opsional — sering diblokir Meta & tidak autoplay)', selected: st.displayMode === 'embed' })
   ]);
   const handleIn = el('input', { type: 'text', className: 'form-input', value: st.handle || '@itpln', placeholder: '@itpln' });
-  const titleIn = el('input', { type: 'text', className: 'form-input', value: st.title || '', placeholder: 'Judul singkat postingan (misal: Wisuda Sarjana ITPLN)' });
-  const catIn = el('input', { type: 'text', className: 'form-input', value: st.category || 'Kegiatan Kampus', placeholder: 'Kegiatan, Prestasi, PMB, Reels...' });
+  const titleIn = el('input', { type: 'text', className: 'form-input', value: st.title || '', placeholder: 'Judul singkat Reels / Feed (misal: Highlight Wisuda ITPLN)' });
+  const catIn = el('input', { type: 'text', className: 'form-input', value: st.category || 'Reels @itpln', placeholder: 'Reels, Kegiatan, Prestasi, PMB...' });
   const dateIn = el('input', { type: 'date', className: 'form-input', value: st.date || todayStr });
   const orderIn = el('input', { type: 'number', min: '1', max: '999', className: 'form-input', value: String(st.order || 1) });
-  const urlIn = el('input', { type: 'text', className: 'form-input', value: st.postUrl || '', placeholder: 'https://www.instagram.com/p/XXXXXXXX/ atau /reel/XXXXXXXX/' });
-  const imgIn = el('input', { type: 'text', className: 'form-input', value: st.image || '', placeholder: './assets/posters/ig-post.jpg atau https://...' });
+  const urlIn = el('input', { type: 'text', className: 'form-input', value: st.postUrl || '', placeholder: 'https://www.instagram.com/reel/XXXXXXXX/ atau /itpln/p/XXXXXXXX/' });
+  const videoUrlIn = el('input', { type: 'text', className: 'form-input', value: st.videoUrl || '', placeholder: './assets/videos/reels-itpln.mp4 atau https://youtube.com/shorts/...' });
+  const imgIn = el('input', { type: 'text', className: 'form-input', value: st.image || '', placeholder: './assets/posters/ig-feed.jpg atau https://...' });
+  const extraImgsIn = el('textarea', {
+    className: 'form-textarea',
+    rows: '2',
+    placeholder: 'Opsional (untuk Feed Carousel): isi URL/path foto ke-2, ke-3, dst. (1 path per baris)'
+  });
+  extraImgsIn.value = Array.isArray(st.images) ? st.images.join('\n') : '';
   const capIn = el('textarea', { className: 'form-textarea', rows: '3', placeholder: 'Tulis caption postingan Instagram (bisa sertakan #ITPLN #KampusEnergi)...' });
   capIn.value = st.caption || '';
   const actCheck = el('input', { type: 'checkbox', checked: st.active !== false });
   const errEl = el('div', { className: 'hidden rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-semibold' });
 
-  // Upload langsung foto postingan IG ke GitHub
+  // Upload langsung video Reels MP4 ke GitHub (assets/videos/)
+  const reelPreviewBox = el('div', { className: 'hidden rounded-lg border border-[#00B6B9] bg-[#F3F6FA] p-3 space-y-2' });
+  const reelFileInput = el('input', {
+    type: 'file',
+    accept: 'video/mp4',
+    className: 'block w-full text-xs text-[#52607A] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#035B71] file:text-white hover:file:bg-[#04718C]',
+    onChange: (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const objUrl = registerObjectUrl(URL.createObjectURL(file));
+      const cleanName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+      videoUrlIn.value = `./assets/videos/${cleanName}`;
+
+      reelPreviewBox.textContent = '';
+      reelPreviewBox.classList.remove('hidden');
+      reelPreviewBox.appendChild(el('video', { src: objUrl, controls: true, muted: true, className: 'max-h-44 rounded bg-black mx-auto' }));
+
+      const uploadStatus = el('div', { className: 'hidden text-xs font-semibold rounded-lg px-3 py-2' });
+      const ghUploadBtn = el('button', {
+        type: 'button',
+        className: 'btn btn-primary btn-sm',
+        onClick: async () => {
+          const parsedRepo = parseGitHubRepoUrl(adminStore.draft.settings?.githubRepoUrl);
+          const token = getGitHubToken();
+          if (!parsedRepo) { showToast('URL Repository GitHub belum valid.', 'error'); return; }
+          if (!token) { showToast('Hubungkan Token GitHub dulu lewat menu Import/Export & Publikasi.', 'warning', 4500); return; }
+          ghUploadBtn.disabled = true;
+          ghUploadBtn.textContent = 'Mengunggah Video Reels...';
+          try {
+            const res = await uploadAssetToGitHub({
+              owner: parsedRepo.owner,
+              repo: parsedRepo.repo,
+              branch: getGitHubBranch(),
+              token,
+              file,
+              folder: 'assets/videos'
+            });
+            videoUrlIn.value = res.relativePath;
+            uploadStatus.className = 'text-xs font-semibold rounded-lg px-3 py-2 bg-emerald-50 border border-emerald-200 text-emerald-900';
+            uploadStatus.textContent = `Berhasil diunggah ke GitHub (${res.repoPath})! Siap diputar otomatis tanpa suara di TV.`;
+            showToast('Video Reels berhasil diunggah ke GitHub!', 'success');
+          } catch (err) {
+            uploadStatus.className = 'text-xs font-semibold rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800';
+            uploadStatus.textContent = `Gagal upload: ${err.message}`;
+          } finally {
+            ghUploadBtn.disabled = false;
+            ghUploadBtn.textContent = 'Upload Video Reels ke GitHub (assets/videos/)';
+          }
+        }
+      }, [createIcon('upload', 14), el('span', { text: 'Upload Video Reels ke GitHub (assets/videos/)' })]);
+
+      reelPreviewBox.appendChild(el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+        ghUploadBtn,
+        el('span', { className: 'text-[11px] text-[#52607A]', text: hasGitHubToken() ? 'Token GitHub aktif (maks. 25 MB).' : 'Atau tempel link YouTube Shorts di kolom atas.' })
+      ]));
+      reelPreviewBox.appendChild(uploadStatus);
+    }
+  });
+
+  // Upload langsung foto Feed Instagram ke GitHub (assets/posters/)
   const localPreviewBox = el('div', { className: 'hidden rounded-lg border border-[#00B6B9] bg-[#F3F6FA] p-3 space-y-2' });
   const localFileInput = el('input', {
     type: 'file',
@@ -1765,24 +1846,42 @@ function openInstagramModal(existing, rerender, registerObjectUrl) {
     }
   });
 
-  const photoFieldGroup = el('div', { className: 'space-y-2' }, [
-    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Path / URL Gambar Postingan Instagram' }), imgIn]),
+  const reelFieldGroup = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2' }, [
+    el('div', { className: 'text-xs font-bold text-[#035B71]', text: 'Sumber Video Reels (Autoplay Tanpa Suara — 100% Pasti Tampil di TV)' }),
     el('div', {}, [
-      el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Upload Foto dari Komputer (JPG/PNG/WEBP)' }),
-      localFileInput
+      el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Path File MP4 atau Link YouTube Shorts / YouTube *' }),
+      videoUrlIn
     ]),
-    localPreviewBox
+    el('div', {}, [
+      el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Upload File Video Reels MP4 dari Komputer (maks. 25 MB)' }),
+      reelFileInput
+    ]),
+    reelPreviewBox
   ]);
 
-  const embedHint = el('div', {
-    className: 'rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900',
-    text: 'Mode Embed menggunakan iframe resmi instagram.com/p/<kode>/embed/. Pastikan postingan bersifat Publik. Catatan: pada beberapa jaringan kantor yang memblokir instagram.com, gunakan mode Kartu Foto + Caption agar 100% pasti tampil.'
-  });
+  const photoFieldGroup = el('div', { className: 'space-y-2' }, [
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Path / URL Foto Utama Feed Instagram' }), imgIn]),
+    el('div', {}, [
+      el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Upload Foto Feed dari Komputer (JPG/PNG/WEBP)' }),
+      localFileInput
+    ]),
+    localPreviewBox,
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Foto Tambahan Carousel (Opsional, 1 path/URL per baris)' }), extraImgsIn])
+  ]);
+
+  const embedFieldGroup = el('div', { className: 'space-y-2' }, [
+    el('div', {
+      className: 'rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900',
+      text: 'Peringatan Meta/Instagram: Instagram sering mengirim header "X-Frame-Options: DENY" yang memblokir iframe di browser dan TIDAK mendukung autoplay untuk Reels. Jika muncul kotak kosong/error, gunakan mode "Reels Video (MP4/YouTube Shorts)" atau "Feed Foto / Carousel" agar 100% pasti tampil.'
+    }),
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'URL Postingan / Reel Instagram Publik *' }), urlIn])
+  ]);
 
   const syncModeUI = () => {
-    const isEmbed = modeSel.value === 'embed';
-    photoFieldGroup.classList.toggle('hidden', isEmbed);
-    embedHint.classList.toggle('hidden', !isEmbed);
+    const mode = modeSel.value;
+    reelFieldGroup.classList.toggle('hidden', mode !== 'reel');
+    photoFieldGroup.classList.toggle('hidden', mode !== 'card');
+    embedFieldGroup.classList.toggle('hidden', mode !== 'embed');
   };
   modeSel.addEventListener('change', syncModeUI);
   syncModeUI();
@@ -1790,13 +1889,13 @@ function openInstagramModal(existing, rerender, registerObjectUrl) {
   const body = el('div', { className: 'space-y-3' }, [
     errEl,
     el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' }, [
-      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#035B71] mb-1', text: 'Mode Tampilan Instagram *' }), modeSel]),
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#035B71] mb-1', text: 'Format Postingan Instagram *' }), modeSel]),
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Akun / Handle' }), handleIn])
     ]),
-    embedHint,
     el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Judul Postingan *' }), titleIn]),
-    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'URL Postingan / Reel Instagram' }), urlIn]),
+    reelFieldGroup,
     photoFieldGroup,
+    embedFieldGroup,
     el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Caption Instagram' }), capIn]),
     el('div', { className: 'grid grid-cols-1 sm:grid-cols-3 gap-3' }, [
       el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Kategori' }), catIn]),
@@ -1807,7 +1906,7 @@ function openInstagramModal(existing, rerender, registerObjectUrl) {
   ]);
 
   const close = openModal({
-    title: isEdit ? 'Edit Postingan Instagram (@itpln)' : 'Tambah Postingan Instagram (@itpln)',
+    title: isEdit ? 'Edit Postingan Instagram (@itpln)' : 'Tambah Reels / Feed Instagram (@itpln)',
     bodyNode: body,
     footerNodes: [
       el('button', { type: 'button', className: 'btn btn-outline', text: 'Batal', onClick: () => close() }),
@@ -1816,12 +1915,24 @@ function openInstagramModal(existing, rerender, registerObjectUrl) {
         onClick: () => {
           const errs = [];
           const mode = modeSel.value;
+          const rawVid = videoUrlIn.value.trim();
           if (!titleIn.value.trim()) errs.push('Judul postingan wajib diisi.');
-          if (mode === 'embed' && !extractInstagramEmbedUrl(urlIn.value.trim())) {
-            errs.push('URL Embed Instagram tidak valid (harus format https://www.instagram.com/p/... atau /reel/...).');
+          if (mode === 'reel') {
+            if (!rawVid) errs.push('Isi path file MP4 atau URL YouTube Shorts untuk Reels.');
+            else if (!isSafeMediaUrl(rawVid)) errs.push('URL/path video Reels tidak aman.');
           }
-          if (mode !== 'embed' && imgIn.value.trim() && !isSafeMediaUrl(imgIn.value.trim())) {
-            errs.push('URL/path gambar tidak aman.');
+          if (mode === 'embed' && !extractInstagramEmbedUrl(urlIn.value.trim())) {
+            errs.push('URL Embed Instagram tidak valid (contoh: https://www.instagram.com/reel/... atau /itpln/p/...).');
+          }
+          if (mode === 'card' && imgIn.value.trim() && !isSafeMediaUrl(imgIn.value.trim())) {
+            errs.push('URL/path foto utama tidak aman.');
+          }
+          const extraImages = extraImgsIn.value
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean);
+          if (extraImages.some((u) => !isSafeMediaUrl(u))) {
+            errs.push('Salah satu URL/path foto carousel tambahan tidak aman.');
           }
           if (urlIn.value.trim() && !isSafeMediaUrl(urlIn.value.trim())) {
             errs.push('URL Instagram tidak aman.');
@@ -1839,9 +1950,11 @@ function openInstagramModal(existing, rerender, registerObjectUrl) {
             handle: handleIn.value.trim() || '@itpln',
             title: titleIn.value.trim(),
             caption: capIn.value.trim(),
+            videoUrl: mode === 'reel' ? rawVid : (st.videoUrl || ''),
             image: imgIn.value.trim() || './assets/images/bg-gedung-itpln.jpg',
+            images: mode === 'card' ? extraImages : [],
             postUrl: urlIn.value.trim() || 'https://www.instagram.com/itpln/',
-            category: catIn.value.trim() || 'Kegiatan Kampus',
+            category: catIn.value.trim() || (mode === 'reel' ? 'Reels @itpln' : 'Feed @itpln'),
             date: dateIn.value.trim() || todayStr,
             order: Math.max(1, Number(orderIn.value) || 1),
             active: actCheck.checked

@@ -196,6 +196,7 @@ export function validateContentSchema(data) {
           return;
         }
         if (p.image && !isSafeMediaUrl(p.image)) errors.push(`instagramPosts[${idx}].image URL tidak aman.`);
+        if (p.videoUrl && !isSafeMediaUrl(p.videoUrl)) errors.push(`instagramPosts[${idx}].videoUrl URL tidak aman.`);
         if (p.postUrl && !isSafeMediaUrl(p.postUrl)) errors.push(`instagramPosts[${idx}].postUrl URL tidak aman.`);
       });
     }

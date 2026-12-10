@@ -585,19 +585,23 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     }
 
     if (mode === 'news_instagram_cycle') {
-      startSideSequence(['news', 'instagram'], 20000);
+      const hasCustomIg = (currentData.instagramPosts || []).some((p) => p && p.active !== false);
+      startSideSequence(hasCustomIg ? ['instagram', 'news'] : ['news', 'instagram'], 15000);
       return;
     }
 
     if (mode === 'agenda_news_cycle') {
       const seq = hasScheduledAgendaNow() ? ['agenda', 'news'] : ['news', 'instagram'];
-      startSideSequence(seq, 22000);
+      startSideSequence(seq, 18000);
       return;
     }
 
     if (mode === 'all_info_cycle') {
-      const seq = hasScheduledAgendaNow() ? ['agenda', 'news', 'instagram'] : ['news', 'instagram'];
-      startSideSequence(seq, 20000);
+      const hasCustomIg = (currentData.instagramPosts || []).some((p) => p && p.active !== false);
+      const seq = hasScheduledAgendaNow()
+        ? ['agenda', 'news', 'instagram']
+        : (hasCustomIg ? ['instagram', 'news'] : ['news', 'instagram']);
+      startSideSequence(seq, 16000);
       return;
     }
 
@@ -645,7 +649,8 @@ export async function renderTVDashboard({ mountEl, route, router }) {
 
     // Default: Agenda Pimpinan — bila kosong dan auto-fallback aktif, otomatis tayangkan Berita Website & Instagram!
     if (!hasScheduledAgendaNow() && shouldFallbackEmptyAgenda()) {
-      startSideSequence(['news', 'instagram'], 20000);
+      const hasCustomIg = (currentData.instagramPosts || []).some((p) => p && p.active !== false);
+      startSideSequence(hasCustomIg ? ['instagram', 'news'] : ['news', 'instagram'], 15000);
       return;
     }
     mountAgendaInto(panelEl);

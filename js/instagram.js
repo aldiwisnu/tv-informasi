@@ -1,23 +1,25 @@
 /**
  * instagram.js
- * Modul Postingan Instagram (@itpln) untuk TV Informasi Kampus ITPLN 2.0:
- * - Mendukung 2 mode tayangan 100% static (tanpa backend/proxy/API token):
- *   1. Kartu Foto Instagram Native (Rekomendasi TV Signage — anti blokir, super tajam di 1080p/4K)
- *   2. Embed Langsung Postingan/Reel Instagram (iframe resmi instagram.com/p/.../embed/)
- * - Auto-rotasi postingan & fallback visual otomatis apabila admin belum menambahkan postingan IG khusus.
+ * Modul Postingan Instagram (@itpln) — Reels & Feed untuk TV Informasi Kampus ITPLN 2.0:
+ * Mendukung 3 mode 100% static (tanpa backend/proxy/Meta API secret):
+ *   1. Reels Instagram (Video MP4 lokal/GitHub atau YouTube Shorts) -> Autoplay Muted Loop 100% pasti tampil!
+ *   2. Feed Instagram (Foto Tunggal atau Carousel Multi-Foto + Caption) -> Tajam, anti-blokir Meta!
+ *   3. Embed URL Instagram (instagram.com/p/... atau /reel/...) -> Opsional (catatan: Meta menonaktifkan autoplay Reels & dapat memblokir iframe dengan X-Frame-Options).
  */
 
-import { createIcon, el, formatDateStrIndo, isSafeMediaUrl } from './utils.js';
+import { buildYouTubeEmbedUrl, createIcon, el, formatDateStrIndo, isSafeMediaUrl } from './utils.js';
 
 const DEFAULT_IG_HANDLE = '@itpln';
 const DEFAULT_IG_AVATAR = './assets/images/logo-itpln-icon.png';
 const DEFAULT_IG_IMAGE = './assets/images/bg-gedung-itpln.jpg';
 
 /**
- * Mengekstrak URL embed resmi Instagram dari tautan postingan/reel publik.
- * Contoh valid:
- *   https://www.instagram.com/p/CxYz12345/
- *   https://www.instagram.com/reel/CxYz12345/?igsh=...
+ * Mengekstrak URL embed resmi Instagram dari berbagai format tautan publik:
+ * - https://www.instagram.com/p/<CODE>/
+ * - https://www.instagram.com/reel/<CODE>/
+ * - https://www.instagram.com/reels/<CODE>/
+ * - https://www.instagram.com/itpln/p/<CODE>/
+ * - https://www.instagram.com/itpln/reel/<CODE>/
  */
 export function extractInstagramEmbedUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
@@ -26,12 +28,14 @@ export function extractInstagramEmbedUrl(rawUrl) {
   try {
     const u = new URL(trimmed);
     const host = u.hostname.toLowerCase();
-    if (host !== 'instagram.com' && host !== 'www.instagram.com') return null;
-    const match = u.pathname.match(/^\/(p|reel|tv)\/([A-Za-z0-9_-]{5,40})\/?/i);
+    if (host !== 'instagram.com' && host !== 'www.instagram.com' && host !== 'm.instagram.com') return null;
+    // Terima format langsung (/p/CODE, /reel/CODE, /reels/CODE, /tv/CODE) maupun dengan prefix username (/itpln/reel/CODE)
+    const match = u.pathname.match(/^\/(?:[A-Za-z0-9._]+\/)?(p|reel|reels|tv)\/([A-Za-z0-9_-]{5,40})\/?/i);
     if (!match) return null;
-    const kind = match[1].toLowerCase();
+    let kind = match[1].toLowerCase();
+    if (kind === 'reels') kind = 'reel';
     const code = match[2];
-    return `https://www.instagram.com/${kind}/${code}/embed/captioned/`;
+    return `https://www.instagram.com/${kind}/${code}/embed/`;
   } catch {
     return null;
   }
@@ -39,12 +43,12 @@ export function extractInstagramEmbedUrl(rawUrl) {
 
 /**
  * Memilih postingan Instagram aktif yang dikonfigurasi admin.
- * Jika belum ada postingan khusus, membuat kartu showcase @itpln dari berita/poster kampus aktif
+ * Jika belum ada postingan khusus, membuat kartu highlight @itpln dari berita/poster kampus aktif
  * agar panel Instagram selalu tampil informatif dan tidak pernah kosong.
  */
 export function selectActiveInstagramPosts(posts = [], fallbackNews = [], fallbackMedia = []) {
   const configured = (Array.isArray(posts) ? posts : [])
-    .filter((p) => p && p.active !== false && (p.caption || p.title || p.image || p.postUrl))
+    .filter((p) => p && p.active !== false && (p.caption || p.title || p.image || p.videoUrl || p.postUrl))
     .sort((a, b) => {
       const oa = Number(a.order ?? 999);
       const ob = Number(b.order ?? 999);
@@ -145,47 +149,165 @@ function buildAvatarNode() {
 }
 
 /**
- * Membangun satu kartu postingan Instagram (Mode Kartu Foto atau Mode Embed Iframe).
+ * Mengumpulkan daftar gambar untuk Feed Foto / Carousel.
  */
-export function buildInstagramPostCard(post, { compact = false } = {}) {
-  const handle = (post.handle || DEFAULT_IG_HANDLE).trim() || DEFAULT_IG_HANDLE;
-  const dateLabel = post.dateFormatted || (post.date ? formatDateStrIndo(post.date) : 'Instagram Resmi');
-  const embedUrl = post.displayMode === 'embed' ? extractInstagramEmbedUrl(post.postUrl) : null;
+function getFeedImagesList(post) {
+  const urls = [];
+  if (post?.image && isSafeMediaUrl(post.image)) urls.push(post.image);
+  if (Array.isArray(post?.images)) {
+    post.images.forEach((u) => {
+      if (u && isSafeMediaUrl(u) && !urls.includes(u)) urls.push(u);
+    });
+  }
+  return urls.length > 0 ? urls : [DEFAULT_IG_IMAGE];
+}
 
+/**
+ * Membangun satu kartu postingan Instagram:
+ * - Mode 'reel'  : Video MP4 lokal/URL atau YouTube Shorts (autoplay muted loop — 100% pasti jalan di TV!)
+ * - Mode 'embed' : Iframe embed resmi instagram.com (opsional)
+ * - Mode 'card'  : Feed Foto / Carousel Instagram (default, tajam & anti blokir)
+ *
+ * Mengembalikan { node, cleanup } (atau langsung DOM node jika dipanggil dengan returnCleanup = false).
+ */
+export function buildInstagramPostCard(post, { compact = false, returnCleanup = false } = {}) {
+  const handle = (post?.handle || DEFAULT_IG_HANDLE).trim() || DEFAULT_IG_HANDLE;
+  const dateLabel = post?.dateFormatted || (post?.date ? formatDateStrIndo(post.date) : 'Instagram Resmi');
+  const cleanups = [];
+
+  const finish = (node) => (returnCleanup ? { node, cleanup: () => cleanups.forEach((fn) => fn()) } : node);
+
+  // --- MODE 1: REELS (MP4 / YOUTUBE SHORTS AUTOPLAY MUTED) ---
+  if (post?.displayMode === 'reel') {
+    const rawVideo = (post.videoUrl || post.postUrl || '').trim();
+    const ytEmbed = buildYouTubeEmbedUrl(rawVideo, { loop: true, muted: true, enableJsApi: true });
+    let mediaNode;
+
+    if (ytEmbed) {
+      mediaNode = el('iframe', {
+        src: ytEmbed,
+        className: 'tv-ig-reel-iframe',
+        title: post.title || `Reels ${handle}`,
+        allow: 'autoplay; encrypted-media; picture-in-picture',
+        referrerpolicy: 'strict-origin-when-cross-origin'
+      });
+    } else if (rawVideo && isSafeMediaUrl(rawVideo)) {
+      const video = el('video', {
+        src: rawVideo,
+        poster: isSafeMediaUrl(post.image) ? post.image : undefined,
+        className: 'tv-ig-reel-video',
+        autoplay: true,
+        muted: true,
+        loop: true,
+        playsinline: true
+      });
+      video.muted = true;
+      video.defaultMuted = true;
+      video.play?.().catch(() => {});
+      video.addEventListener('error', () => {
+        // Fallback aman ke poster/foto jika file MP4 gagal dimuat
+        const fallbackImg = el('img', {
+          src: isSafeMediaUrl(post.image) ? post.image : DEFAULT_IG_IMAGE,
+          alt: post.title || 'Reels ITPLN',
+          className: 'tv-ig-photo-img'
+        });
+        video.replaceWith(fallbackImg);
+      });
+      cleanups.push(() => {
+        try {
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+        } catch {
+          // ignore
+        }
+      });
+      mediaNode = video;
+    } else {
+      const fallbackImg = el('img', {
+        src: isSafeMediaUrl(post.image) ? post.image : DEFAULT_IG_IMAGE,
+        alt: post.title || 'Reels ITPLN',
+        className: 'tv-ig-photo-img'
+      });
+      mediaNode = fallbackImg;
+    }
+
+    const reelCard = el('article', { className: `tv-ig-card tv-ig-reel-card ${compact ? 'compact' : ''}` }, [
+      el('div', { className: 'tv-ig-reel-stage' }, [
+        mediaNode,
+        el('div', { className: 'tv-ig-reel-top-badge' }, [
+          createIcon('film', 12),
+          el('span', { text: 'REELS' })
+        ]),
+        el('div', { className: 'tv-ig-reel-overlay' }, [
+          el('div', { className: 'tv-ig-reel-author' }, [
+            buildAvatarNode(),
+            el('div', { className: 'tv-ig-author-meta' }, [
+              el('div', { className: 'tv-ig-handle-row' }, [
+                el('span', { className: 'tv-ig-handle', style: { color: '#FFFFFF' }, text: handle }),
+                el('span', { className: 'tv-ig-verified', style: { color: '#00B6B9' } }, createIcon('checkCircle', 13))
+              ]),
+              el('div', { className: 'tv-ig-date', style: { color: 'rgba(255,255,255,0.78)' }, text: `${dateLabel} • ${post.category || 'Reels @itpln'}` })
+            ])
+          ]),
+          post.title ? el('div', { className: 'tv-ig-reel-title', text: post.title }) : null,
+          post.caption ? el('p', { className: 'tv-ig-reel-caption', text: post.caption }) : null
+        ])
+      ])
+    ]);
+    return finish(reelCard);
+  }
+
+  // --- MODE 2: EMBED URL INSTAGRAM ---
+  const embedUrl = post?.displayMode === 'embed' ? extractInstagramEmbedUrl(post.postUrl) : null;
   if (embedUrl) {
     const iframe = el('iframe', {
       src: embedUrl,
       className: 'tv-ig-embed-iframe',
       title: post.title || `Postingan Instagram ${handle}`,
       loading: 'eager',
-      scrolling: 'no',
       allowtransparency: 'true',
       referrerpolicy: 'strict-origin-when-cross-origin'
     });
-    return el('div', { className: 'tv-ig-embed-shell' }, [
+    const shell = el('div', { className: 'tv-ig-embed-shell' }, [
       el('div', { className: 'tv-ig-embed-frame' }, iframe),
-      post.title
-        ? el('div', { className: 'tv-ig-embed-caption' }, [
-            el('span', { className: 'font-bold text-[#035B71]', text: handle }),
-            el('span', { text: ` • ${post.title}` })
-          ])
-        : null
+      el('div', { className: 'tv-ig-embed-caption' }, [
+        el('span', { className: 'font-bold text-[#035B71]', text: handle }),
+        el('span', { text: post.title ? ` • ${post.title}` : ' • Embed Instagram' })
+      ])
     ]);
+    return finish(shell);
   }
 
-  const imgSrc = isSafeMediaUrl(post.image) ? post.image : DEFAULT_IG_IMAGE;
+  // --- MODE 3: FEED FOTO / CAROUSEL INSTAGRAM (DEFAULT & REKOMENDASI TV) ---
+  const images = getFeedImagesList(post);
+  let imgIdx = 0;
+
   const img = el('img', {
-    src: imgSrc,
-    alt: post.title || `Postingan ${handle}`,
+    src: images[0],
+    alt: post?.title || `Postingan ${handle}`,
     className: 'tv-ig-photo-img'
   });
   img.addEventListener('error', () => {
     if (!img.src.endsWith('bg-gedung-itpln.jpg')) img.src = DEFAULT_IG_IMAGE;
   });
 
-  const captionStr = post.caption || post.title || '';
+  const carouselBadge = images.length > 1
+    ? el('div', { className: 'tv-ig-carousel-badge tabular-nums', text: `1 / ${images.length}` })
+    : null;
 
-  return el('article', { className: `tv-ig-card ${compact ? 'compact' : ''}` }, [
+  if (images.length > 1) {
+    const cTimer = window.setInterval(() => {
+      imgIdx = (imgIdx + 1) % images.length;
+      img.src = images[imgIdx];
+      if (carouselBadge) carouselBadge.textContent = `${imgIdx + 1} / ${images.length}`;
+    }, 4500);
+    cleanups.push(() => window.clearInterval(cTimer));
+  }
+
+  const captionStr = post?.caption || post?.title || '';
+
+  const feedCard = el('article', { className: `tv-ig-card ${compact ? 'compact' : ''}` }, [
     el('div', { className: 'tv-ig-card-top' }, [
       el('div', { className: 'tv-ig-author' }, [
         buildAvatarNode(),
@@ -197,16 +319,17 @@ export function buildInstagramPostCard(post, { compact = false } = {}) {
           el('div', { className: 'tv-ig-date', text: dateLabel })
         ])
       ]),
-      el('span', { className: 'tv-ig-cat-pill', text: post.category || 'Instagram' })
+      el('span', { className: 'tv-ig-cat-pill', text: post?.category || (images.length > 1 ? 'Carousel Feed' : 'Feed Instagram') })
     ]),
-    el('div', { className: 'tv-ig-photo-wrap' }, img),
+    el('div', { className: 'tv-ig-photo-wrap' }, [img, carouselBadge]),
     el('div', { className: 'tv-ig-caption-box' }, [
-      post.title && post.caption && !post.caption.startsWith(post.title)
+      post?.title && post?.caption && !post.caption.startsWith(post.title)
         ? el('div', { className: 'tv-ig-caption-title', text: post.title })
         : null,
       renderCaptionWithHashtags(captionStr)
     ])
   ]);
+  return finish(feedCard);
 }
 
 /**
@@ -215,8 +338,53 @@ export function buildInstagramPostCard(post, { compact = false } = {}) {
 export function buildInstagramFullscreenSlideElement(post) {
   const handle = (post?.handle || DEFAULT_IG_HANDLE).trim() || DEFAULT_IG_HANDLE;
   const dateLabel = post?.dateFormatted || (post?.date ? formatDateStrIndo(post.date) : 'Instagram Resmi ITPLN');
-  const embedUrl = post?.displayMode === 'embed' ? extractInstagramEmbedUrl(post.postUrl) : null;
 
+  if (post?.displayMode === 'reel') {
+    const rawVideo = (post.videoUrl || post.postUrl || '').trim();
+    const ytEmbed = buildYouTubeEmbedUrl(rawVideo, { loop: true, muted: true, enableJsApi: true });
+    let visualCol;
+    if (ytEmbed) {
+      visualCol = el('div', { className: 'tv-news-image-col' },
+        el('iframe', {
+          src: ytEmbed,
+          className: 'tv-ig-reel-iframe',
+          title: post.title || `Reels ${handle}`,
+          allow: 'autoplay; encrypted-media; picture-in-picture',
+          referrerpolicy: 'strict-origin-when-cross-origin'
+        })
+      );
+    } else if (rawVideo && isSafeMediaUrl(rawVideo)) {
+      const video = el('video', {
+        src: rawVideo,
+        poster: isSafeMediaUrl(post.image) ? post.image : undefined,
+        className: 'tv-ig-reel-video',
+        autoplay: true,
+        muted: true,
+        loop: true,
+        playsinline: true
+      });
+      video.muted = true;
+      video.play?.().catch(() => {});
+      visualCol = el('div', { className: 'tv-news-image-col' }, video);
+    } else {
+      const img = el('img', { src: isSafeMediaUrl(post.image) ? post.image : DEFAULT_IG_IMAGE, alt: post.title || 'Reels ITPLN', style: { objectFit: 'contain' } });
+      visualCol = el('div', { className: 'tv-news-image-col' }, img);
+    }
+    return el('div', { className: 'tv-rich-slide tv-news-slide' }, [
+      visualCol,
+      el('div', { className: 'tv-news-content-col' }, [
+        el('div', { className: 'tv-news-kicker' }, [
+          createIcon('instagram', 16),
+          el('span', { text: `INSTAGRAM REELS • ${handle.toUpperCase()}` })
+        ]),
+        el('h2', { className: 'tv-news-headline', text: post.title || `Reels Terbaru ${handle}` }),
+        el('p', { className: 'tv-news-summary', text: post.caption || 'Ikuti video Reels kegiatan kampus, inovasi energi, dan prestasi mahasiswa di @itpln.' }),
+        el('div', { className: 'tv-news-meta-row', text: `${dateLabel} • instagram.com/itpln` })
+      ])
+    ]);
+  }
+
+  const embedUrl = post?.displayMode === 'embed' ? extractInstagramEmbedUrl(post.postUrl) : null;
   if (embedUrl) {
     return el('div', { className: 'tv-rich-slide tv-news-slide' }, [
       el('div', { className: 'tv-ig-full-embed-col' },
@@ -225,7 +393,6 @@ export function buildInstagramFullscreenSlideElement(post) {
           className: 'tv-ig-embed-iframe',
           title: post.title || `Postingan Instagram ${handle}`,
           loading: 'eager',
-          scrolling: 'no',
           referrerpolicy: 'strict-origin-when-cross-origin'
         })
       ),
@@ -241,8 +408,8 @@ export function buildInstagramFullscreenSlideElement(post) {
     ]);
   }
 
-  const imgSrc = isSafeMediaUrl(post?.image) ? post.image : DEFAULT_IG_IMAGE;
-  const img = el('img', { src: imgSrc, alt: post?.title || 'Postingan Instagram ITPLN', style: { objectFit: 'contain', background: '#022C38' } });
+  const images = getFeedImagesList(post);
+  const img = el('img', { src: images[0], alt: post?.title || 'Postingan Instagram ITPLN', style: { objectFit: 'contain', background: '#022C38' } });
   img.addEventListener('error', () => {
     if (!img.src.endsWith('bg-gedung-itpln.jpg')) img.src = DEFAULT_IG_IMAGE;
   });
@@ -274,11 +441,12 @@ export class InstagramSidebarController {
     this.compact = Boolean(compact);
     this.index = 0;
     this.timer = null;
+    this.cardCleanup = null;
   }
 
   start() {
     this.render();
-    const intervalSec = Math.max(8, Number(this.settings?.agenda?.pageIntervalSeconds || 12));
+    const intervalSec = Math.max(10, Number(this.settings?.agenda?.pageIntervalSeconds || 14));
     this.timer = window.setInterval(() => {
       const { items } = this._getResolved();
       if (items.length > 1) {
@@ -298,19 +466,24 @@ export class InstagramSidebarController {
 
   render() {
     if (!this.mountEl) return;
+    if (this.cardCleanup) {
+      this.cardCleanup();
+      this.cardCleanup = null;
+    }
     const { items, isFallback } = this._getResolved();
     if (this.index >= items.length) this.index = 0;
     const current = items[this.index];
+    const isReel = current?.displayMode === 'reel';
 
     const header = el('div', { className: 'tv-panel-header' }, [
       el('div', { className: 'tv-panel-title-group' }, [
         el('div', { className: 'tv-panel-accent ig' }),
-        el('div', { className: 'tv-panel-title', text: 'INSTAGRAM @ITPLN' })
+        el('div', { className: 'tv-panel-title', text: isReel ? 'REELS @ITPLN' : 'INSTAGRAM @ITPLN' })
       ]),
       el('div', { className: 'tv-panel-meta' }, [
         el('span', { className: 'tv-scope-badge ig', style: { display: 'inline-flex', alignItems: 'center', gap: '4px' } }, [
           createIcon('instagram', 12),
-          el('span', { text: isFallback ? 'Highlight' : '@itpln' })
+          el('span', { text: isReel ? 'Reels' : (isFallback ? 'Highlight' : 'Feed') })
         ]),
         items.length > 1
           ? el('span', { className: 'tv-page-indicator tabular-nums', text: `${this.index + 1} / ${items.length}` })
@@ -318,7 +491,9 @@ export class InstagramSidebarController {
       ])
     ]);
 
-    const body = el('div', { className: 'tv-ig-sidebar-body' }, buildInstagramPostCard(current, { compact: this.compact }));
+    const built = buildInstagramPostCard(current, { compact: this.compact, returnCleanup: true });
+    this.cardCleanup = built.cleanup;
+    const body = el('div', { className: 'tv-ig-sidebar-body' }, built.node);
 
     const footer = el('div', { className: 'tv-agenda-footer' }, [
       el('div', { className: 'tv-agenda-dots' },
@@ -336,5 +511,9 @@ export class InstagramSidebarController {
   destroy() {
     if (this.timer) window.clearInterval(this.timer);
     this.timer = null;
+    if (this.cardCleanup) {
+      this.cardCleanup();
+      this.cardCleanup = null;
+    }
   }
 }
