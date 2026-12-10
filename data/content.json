@@ -1,6 +1,6 @@
 {
-  "version": 8,
-  "updatedAt": "2026-12-10T02:36:49.157Z",
+  "version": 9,
+  "updatedAt": "2026-12-10T02:58:42.022Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -184,7 +184,7 @@
   "media": [
     {
       "id": "med-vid-01",
-      "title": "[COBA] TV Wall Cinematic Kampus Institut Teknologi PLN",
+      "title": "TV Wall Cinematic Kampus Institut Teknologi PLN",
       "subtitle": "",
       "type": "youtube",
       "category": "Video Profil",
@@ -212,8 +212,11 @@
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "orientation": "landscape",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false,
+      "description": "",
+      "eventId": "evt-01",
+      "playUntilEnd": false
     },
     {
       "id": "med-news-01",
@@ -227,8 +230,11 @@
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "orientation": "landscape",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false,
+      "description": "",
+      "eventId": "evt-01",
+      "playUntilEnd": false
     },
     {
       "id": "med-cd-01",
@@ -243,8 +249,10 @@
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "orientation": "landscape",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false,
+      "description": "",
+      "playUntilEnd": false
     },
     {
       "id": "med-ach-01",
@@ -259,9 +267,10 @@
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "orientation": "landscape",
-      "active": true,
+      "active": false,
       "isDemo": false,
-      "eventId": "evt-01"
+      "eventId": "evt-01",
+      "playUntilEnd": false
     },
     {
       "id": "med-vid-05",
@@ -288,8 +297,8 @@
       "image": "./assets/images/news-placeholder.svg",
       "url": "https://itpln.ac.id/news.html/",
       "category": "Riset & Inovasi",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "nws-02",
@@ -299,8 +308,8 @@
       "image": "./assets/posters/poster-pmb.svg",
       "url": "https://itpln.ac.id/news.html/",
       "category": "Kerja Sama",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "nws-03",
@@ -310,8 +319,8 @@
       "image": "./assets/posters/poster-seminar-energi.svg",
       "url": "https://itpln.ac.id/news.html/",
       "category": "Pengabdian",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "nws-04",
@@ -321,8 +330,8 @@
       "image": "./assets/posters/poster-prestasi-robotika.svg",
       "url": "https://itpln.ac.id/news.html/",
       "category": "Prestasi",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     },
     {
       "id": "nws-05",
@@ -332,8 +341,8 @@
       "image": "./assets/images/default-poster.svg",
       "url": "https://itpln.ac.id/news.html/",
       "category": "Humas",
-      "active": true,
-      "isDemo": true
+      "active": false,
+      "isDemo": false
     }
   ],
   "announcements": [
@@ -341,13 +350,13 @@
       "id": "ann-01",
       "mode": "ticker",
       "title": "Selamat Datang",
-      "text": "[DEMO] Selamat datang di Institut Teknologi PLN — Pantau informasi resmi agenda pimpinan dan kegiatan kampus secara real-time.",
+      "text": "Selamat datang di Institut Teknologi PLN — Pantau informasi resmi agenda pimpinan dan kegiatan kampus secara real-time.",
       "category": "info",
       "priority": "high",
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "active": true,
-      "isDemo": true
+      "isDemo": false
     },
     {
       "id": "ann-02",
@@ -400,14 +409,14 @@
     {
       "id": "ann-prio-01",
       "mode": "priority",
-      "title": "[DEMO] PENGUMUMAN PRIORITAS KAMPUS",
+      "title": "PENGUMUMAN PRIORITAS KAMPUS",
       "text": "Contoh layar Pengumuman Prioritas untuk informasi mendesak sivitas akademika (misal: perubahan lokasi acara, kunjungan tamu VIP, atau imbauan resmi pimpinan). Aktifkan mode rotasi layar penuh di Pengaturan untuk menampilkannya secara berkala.",
       "category": "penting",
       "priority": "urgent",
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
       "active": true,
-      "isDemo": true
+      "isDemo": false
     }
   ],
   "events": [
@@ -452,10 +461,12 @@
     },
     {
       "id": "lobby",
-      "name": "Lobby Utama Menara PLN",
+      "name": "Lobby ITPLN",
       "location": "Lobby Lantai 1",
       "leaderFilter": [],
-      "mediaIds": [],
+      "mediaIds": [
+        "med-vid-01"
+      ],
       "tickerIds": [],
       "alwaysShowMainDashboard": true,
       "active": true,
