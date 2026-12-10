@@ -41,6 +41,7 @@ export function getDefaultSettings() {
       pageIntervalSeconds: 10,
       hideCompleted: false,
       mergeMultiLeader: true,
+      fallbackToNewsAndInstagramWhenEmpty: true,
       openEndedDurationMinutes: 120,
       cycleScopes: ['today', 'tomorrow', 'next_week']
     },
@@ -80,6 +81,7 @@ export function createEmptyDataset() {
     media: [],
     news: [],
     announcements: [],
+    instagramPosts: [],
     events: [],
     screens: [
       {
@@ -183,6 +185,22 @@ export function validateContentSchema(data) {
     }
   });
 
+  // Validasi opsional instagramPosts (backwards-compatible dengan content.json lama)
+  if (data.instagramPosts !== undefined) {
+    if (!Array.isArray(data.instagramPosts)) {
+      errors.push('Field "instagramPosts" harus berupa array.');
+    } else {
+      data.instagramPosts.forEach((p, idx) => {
+        if (!p || typeof p !== 'object') {
+          errors.push(`instagramPosts[${idx}] bukan objek valid.`);
+          return;
+        }
+        if (p.image && !isSafeMediaUrl(p.image)) errors.push(`instagramPosts[${idx}].image URL tidak aman.`);
+        if (p.postUrl && !isSafeMediaUrl(p.postUrl)) errors.push(`instagramPosts[${idx}].postUrl URL tidak aman.`);
+      });
+    }
+  }
+
   return { valid: errors.length === 0, errors };
 }
 
@@ -211,6 +229,9 @@ export function normalizeContentData(raw) {
   // Migrasi otomatis placeholder repo GitHub lama ke repo aktif aldiwisnu/tv-informasi
   if (!data.settings.githubRepoUrl || data.settings.githubRepoUrl === 'https://github.com/itpln-humas/itpln-tv-information') {
     data.settings.githubRepoUrl = 'https://github.com/aldiwisnu/tv-informasi';
+  }
+  if (!Array.isArray(data.instagramPosts)) {
+    data.instagramPosts = [];
   }
   return data;
 }

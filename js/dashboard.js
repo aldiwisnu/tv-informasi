@@ -11,6 +11,11 @@
 
 import { AgendaPanelController, selectAgendasForScope } from './agenda.js';
 import {
+  buildInstagramFullscreenSlideElement,
+  InstagramSidebarController,
+  selectActiveInstagramPosts
+} from './instagram.js';
+import {
   buildAchievementSlideElement,
   buildNewsSlideElement,
   MediaPlayerController,
@@ -126,6 +131,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
 
   let agendaCtrl = null;
   let newsSideCtrl = null;
+  let igSideCtrl = null;
   let sideCycleTimer = null;
   let miniCdTimer = null;
   let mediaCtrl = null;
@@ -137,6 +143,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   let modeCycle = ['dashboard'];
   let modeIndex = 0;
   let newsFullCursor = 0;
+  let igFullCursor = 0;
   let posterFullCursor = 0;
   let achFullCursor = 0;
   let videoFullCursor = 0;
@@ -327,6 +334,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     manualNews: currentData.news,
     onUpdate: () => {
       if (newsSideCtrl) newsSideCtrl.render();
+      if (igSideCtrl) igSideCtrl.render();
     }
   });
   newsMgr.start();
@@ -341,6 +349,21 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   tickerCtrl.render();
 
   // --- HELPER CLEANUP MODE AKTIF ---
+  const destroyActiveSideViews = () => {
+    if (agendaCtrl) {
+      agendaCtrl.destroy();
+      agendaCtrl = null;
+    }
+    if (newsSideCtrl) {
+      newsSideCtrl.destroy();
+      newsSideCtrl = null;
+    }
+    if (igSideCtrl) {
+      igSideCtrl.destroy();
+      igSideCtrl = null;
+    }
+  };
+
   const teardownSideControllers = () => {
     if (sideCycleTimer) {
       window.clearInterval(sideCycleTimer);
@@ -350,14 +373,27 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       window.clearInterval(miniCdTimer);
       miniCdTimer = null;
     }
-    if (agendaCtrl) {
-      agendaCtrl.destroy();
-      agendaCtrl = null;
-    }
-    if (newsSideCtrl) {
-      newsSideCtrl.destroy();
-      newsSideCtrl = null;
-    }
+    destroyActiveSideViews();
+  };
+
+  const hasScheduledAgendaNow = () => {
+    const nowWIB = getNowWIB();
+    const leaderFilter = screenConfig?.leaderFilter || [];
+    const agendaSettings = currentData.settings?.agenda || {};
+    const scopes = Array.isArray(agendaSettings.cycleScopes) && agendaSettings.cycleScopes.length > 0
+      ? agendaSettings.cycleScopes
+      : ['today', 'tomorrow', 'next_week'];
+    return scopes.some((scope) => selectAgendasForScope({
+      agendas: currentData.agendas,
+      scope,
+      nowWIB,
+      leaderFilter,
+      agendaSettings
+    }).length > 0);
+  };
+
+  const shouldFallbackEmptyAgenda = () => {
+    return currentData.settings?.agenda?.fallbackToNewsAndInstagramWhenEmpty !== false;
   };
 
   const teardownMainStage = () => {
@@ -393,13 +429,26 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       ? Boolean(screenConfig.alwaysShowMainDashboard)
       : dm.alwaysShowMainDashboard !== false;
 
-    // Mode Fokus Multimedia Penuh + Slide Info Singkat Bergantian (Agenda / Berita / Bergantian)
+    // Mode Fokus Multimedia Penuh + Slide Info Singkat Bergantian (Agenda / Berita / Instagram / Semua)
     if (eff.preset === 'media_focus') {
       const cycle = ['dashboard'];
+      const hasAgenda = hasScheduledAgendaNow();
+      const autoFb = shouldFallbackEmptyAgenda();
+
       if (eff.sidePanelMode === 'news') {
         cycle.push('news_fullscreen');
+      } else if (eff.sidePanelMode === 'instagram') {
+        cycle.push('instagram_fullscreen');
+      } else if (eff.sidePanelMode === 'news_instagram_cycle') {
+        cycle.push('news_fullscreen', 'instagram_fullscreen');
       } else if (eff.sidePanelMode === 'agenda_news_cycle') {
-        cycle.push('agenda_fullscreen', 'news_fullscreen');
+        if (hasAgenda) cycle.push('agenda_fullscreen');
+        cycle.push('news_fullscreen');
+      } else if (eff.sidePanelMode === 'all_info_cycle') {
+        if (hasAgenda) cycle.push('agenda_fullscreen');
+        cycle.push('news_fullscreen', 'instagram_fullscreen');
+      } else if (!hasAgenda && autoFb) {
+        cycle.push('news_fullscreen', 'instagram_fullscreen');
       } else {
         cycle.push('agenda_fullscreen');
       }
@@ -457,7 +506,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     );
   };
 
-  // Helper mount konten panel pendamping (Agenda / Berita / Bergantian / Countdown + Agenda)
+  // Helper mount konten panel pendamping (Agenda / Berita / Instagram / Bergantian / Countdown + Agenda)
   const mountSidePanel = (panelEl, mode = 'agenda', { compact = false, maxNewsItems = 0 } = {}) => {
     const mountAgendaInto = (targetEl) => {
       if (agendaCtrl) {
@@ -491,33 +540,64 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       newsSideCtrl.start();
     };
 
+    const mountInstagramInto = (targetEl) => {
+      if (igSideCtrl) {
+        igSideCtrl.destroy();
+        igSideCtrl = null;
+      }
+      igSideCtrl = new InstagramSidebarController({
+        mountEl: targetEl,
+        getPosts: () => currentData.instagramPosts || [],
+        getFallbackNews: () => newsMgr.getItems(),
+        getFallbackMedia: () => currentData.media || [],
+        settings: currentData.settings,
+        compact
+      });
+      igSideCtrl.start();
+    };
+
+    const startSideSequence = (sequence, intervalMs = 20000) => {
+      let seqIdx = 0;
+      const renderStep = () => {
+        destroyActiveSideViews();
+        const kind = sequence[seqIdx % sequence.length];
+        if (kind === 'news') mountNewsInto(panelEl);
+        else if (kind === 'instagram') mountInstagramInto(panelEl);
+        else mountAgendaInto(panelEl);
+      };
+      renderStep();
+      if (sequence.length > 1) {
+        sideCycleTimer = window.setInterval(() => {
+          seqIdx = (seqIdx + 1) % sequence.length;
+          renderStep();
+        }, intervalMs);
+      }
+    };
+
     if (mode === 'news') {
       mountNewsInto(panelEl);
       return;
     }
 
+    if (mode === 'instagram') {
+      mountInstagramInto(panelEl);
+      return;
+    }
+
+    if (mode === 'news_instagram_cycle') {
+      startSideSequence(['news', 'instagram'], 20000);
+      return;
+    }
+
     if (mode === 'agenda_news_cycle') {
-      let showingNews = false;
-      const renderSide = () => {
-        if (agendaCtrl) {
-          agendaCtrl.destroy();
-          agendaCtrl = null;
-        }
-        if (newsSideCtrl) {
-          newsSideCtrl.destroy();
-          newsSideCtrl = null;
-        }
-        if (showingNews) {
-          mountNewsInto(panelEl);
-        } else {
-          mountAgendaInto(panelEl);
-        }
-      };
-      renderSide();
-      sideCycleTimer = window.setInterval(() => {
-        showingNews = !showingNews;
-        renderSide();
-      }, 25000);
+      const seq = hasScheduledAgendaNow() ? ['agenda', 'news'] : ['news', 'instagram'];
+      startSideSequence(seq, 22000);
+      return;
+    }
+
+    if (mode === 'all_info_cycle') {
+      const seq = hasScheduledAgendaNow() ? ['agenda', 'news', 'instagram'] : ['news', 'instagram'];
+      startSideSequence(seq, 20000);
       return;
     }
 
@@ -555,11 +635,19 @@ export async function renderTVDashboard({ mountEl, route, router }) {
 
       const agendaSlot = el('div', { style: { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column', overflow: 'hidden' } });
       panelEl.appendChild(agendaSlot);
-      mountAgendaInto(agendaSlot);
+      if (!hasScheduledAgendaNow() && shouldFallbackEmptyAgenda()) {
+        mountNewsInto(agendaSlot);
+      } else {
+        mountAgendaInto(agendaSlot);
+      }
       return;
     }
 
-    // Default: Agenda Pimpinan
+    // Default: Agenda Pimpinan — bila kosong dan auto-fallback aktif, otomatis tayangkan Berita Website & Instagram!
+    if (!hasScheduledAgendaNow() && shouldFallbackEmptyAgenda()) {
+      startSideSequence(['news', 'instagram'], 20000);
+      return;
+    }
     mountAgendaInto(panelEl);
   };
 
@@ -591,9 +679,15 @@ export async function renderTVDashboard({ mountEl, route, router }) {
 
       let ongoingChip = null;
       if (eff.preset === 'media_focus') {
-        const slideTargetLabel = eff.sidePanelMode === 'news'
-          ? 'Berita'
-          : (eff.sidePanelMode === 'agenda_news_cycle' ? 'Agenda & Berita' : 'Agenda');
+        const slideLabelMap = {
+          news: 'Berita',
+          instagram: 'Instagram',
+          news_instagram_cycle: 'Berita & IG',
+          agenda_news_cycle: 'Agenda & Berita',
+          all_info_cycle: 'Info & IG'
+        };
+        const slideTargetLabel = slideLabelMap[eff.sidePanelMode]
+          || (!hasScheduledAgendaNow() && shouldFallbackEmptyAgenda() ? 'Berita & IG' : 'Agenda');
         const todayAgendas = selectAgendasForScope({
           agendas: currentData.agendas,
           scope: 'today',
@@ -602,10 +696,11 @@ export async function renderTVDashboard({ mountEl, route, router }) {
           agendaSettings: currentData.settings?.agenda || {}
         });
         const liveCount = todayAgendas.filter((a) => a._status?.code === 'ongoing').length;
+        const showAgendaLive = liveCount > 0 && !['news', 'instagram', 'news_instagram_cycle'].includes(eff.sidePanelMode);
         ongoingChip = el('span', {
           className: 'tv-scope-badge',
-          style: (liveCount > 0 && eff.sidePanelMode !== 'news') ? { backgroundColor: '#DCFCE7', color: '#166534' } : {},
-          text: (liveCount > 0 && eff.sidePanelMode !== 'news')
+          style: showAgendaLive ? { backgroundColor: '#DCFCE7', color: '#166534' } : {},
+          text: showAgendaLive
             ? `${liveCount} Agenda Berlangsung`
             : (eff.agendaAfterFullCycle ? `Slide ${slideTargetLabel} setelah 1 siklus` : `Slide ${slideTargetLabel} tiap ${eff.agendaSlideInterval} dtk`)
         });
@@ -633,13 +728,13 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       return;
     }
 
-    // 2. Mode 3-Zona Broadcast (Multimedia Besar Kiri + Agenda & Berita Bertumpuk di Kanan)
+    // 2. Mode 3-Zona Broadcast (Multimedia Besar Kiri + Agenda/Instagram & Berita Bertumpuk di Kanan)
     if (eff.preset === 'triple_stack') {
       mainEl.className = 'tv-main mode-triple-stack compact-agenda';
       const { mediaPanel, mediaStage, mediaMeta } = createMediaPanelNode();
-      const topAgendaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda Pimpinan' });
+      const topPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda atau Instagram' });
       const bottomNewsPanel = el('section', { className: 'tv-panel', 'aria-label': 'Berita Kampus' });
-      const rightStack = el('div', { className: 'tv-right-stack' }, [topAgendaPanel, bottomNewsPanel]);
+      const rightStack = el('div', { className: 'tv-right-stack' }, [topPanel, bottomNewsPanel]);
 
       mainEl.appendChild(mediaPanel);
       mainEl.appendChild(rightStack);
@@ -656,15 +751,27 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       });
       mediaCtrl.start();
 
-      agendaCtrl = new AgendaPanelController({
-        mountEl: topAgendaPanel,
-        agendas: currentData.agendas,
-        events: currentData.events,
-        settings: currentData.settings,
-        screenConfig,
-        compact: true
-      });
-      agendaCtrl.start();
+      if (eff.sidePanelMode === 'instagram' || (!hasScheduledAgendaNow() && shouldFallbackEmptyAgenda())) {
+        igSideCtrl = new InstagramSidebarController({
+          mountEl: topPanel,
+          getPosts: () => currentData.instagramPosts || [],
+          getFallbackNews: () => newsMgr.getItems(),
+          getFallbackMedia: () => currentData.media || [],
+          settings: currentData.settings,
+          compact: true
+        });
+        igSideCtrl.start();
+      } else {
+        agendaCtrl = new AgendaPanelController({
+          mountEl: topPanel,
+          agendas: currentData.agendas,
+          events: currentData.events,
+          settings: currentData.settings,
+          screenConfig,
+          compact: true
+        });
+        agendaCtrl.start();
+      }
 
       newsSideCtrl = new NewsSidebarController({
         mountEl: bottomNewsPanel,
@@ -678,24 +785,36 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       return;
     }
 
-    // 3. Mode Papan Informasi 2 Kolom (Agenda Pimpinan Kiri + Berita Kampus Kanan)
+    // 3. Mode Papan Informasi 2 Kolom (Agenda/Instagram Kiri + Berita Kampus Kanan)
     if (eff.preset === 'agenda_news_split') {
       mainEl.className = 'tv-main mode-info-dual';
-      const leftAgendaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda Pimpinan' });
+      const leftPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda atau Instagram' });
       const rightNewsPanel = el('section', { className: 'tv-panel', 'aria-label': 'Berita Kampus' });
 
-      mainEl.appendChild(leftAgendaPanel);
+      mainEl.appendChild(leftPanel);
       mainEl.appendChild(rightNewsPanel);
 
-      agendaCtrl = new AgendaPanelController({
-        mountEl: leftAgendaPanel,
-        agendas: currentData.agendas,
-        events: currentData.events,
-        settings: currentData.settings,
-        screenConfig,
-        compact: false
-      });
-      agendaCtrl.start();
+      if (eff.sidePanelMode === 'instagram' || (!hasScheduledAgendaNow() && shouldFallbackEmptyAgenda())) {
+        igSideCtrl = new InstagramSidebarController({
+          mountEl: leftPanel,
+          getPosts: () => currentData.instagramPosts || [],
+          getFallbackNews: () => newsMgr.getItems(),
+          getFallbackMedia: () => currentData.media || [],
+          settings: currentData.settings,
+          compact: false
+        });
+        igSideCtrl.start();
+      } else {
+        agendaCtrl = new AgendaPanelController({
+          mountEl: leftPanel,
+          agendas: currentData.agendas,
+          events: currentData.events,
+          settings: currentData.settings,
+          screenConfig,
+          compact: false
+        });
+        agendaCtrl.start();
+      }
 
       newsSideCtrl = new NewsSidebarController({
         mountEl: rightNewsPanel,
@@ -773,7 +892,24 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       newsFullCursor += 1;
       const panel = el('section', { className: 'tv-panel' }, buildNewsSlideElement(picked));
       mainEl.appendChild(panel);
-      scheduleNextMode(dm.news_fullscreen?.duration || 20);
+      const dur = eff.preset === 'media_focus' ? eff.agendaSlideDuration : (dm.news_fullscreen?.duration || 20);
+      scheduleNextMode(dur);
+      return;
+    }
+
+    if (modeName === 'instagram_fullscreen') {
+      const { items } = selectActiveInstagramPosts(
+        currentData.instagramPosts || [],
+        newsMgr.getItems(),
+        currentData.media || []
+      );
+      if (!items.length) return advanceMode();
+      const picked = items[igFullCursor % items.length];
+      igFullCursor += 1;
+      const panel = el('section', { className: 'tv-panel' }, buildInstagramFullscreenSlideElement(picked));
+      mainEl.appendChild(panel);
+      const dur = eff.preset === 'media_focus' ? eff.agendaSlideDuration : (dm.news_fullscreen?.duration || 18);
+      scheduleNextMode(dur);
       return;
     }
 
@@ -978,6 +1114,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         stableHash(prev.settings?.ticker) !== stableHash(fresh.settings?.ticker);
       const newsChanged = stableHash(prev.news) !== stableHash(fresh.news) ||
         stableHash(prev.settings?.news) !== stableHash(fresh.settings?.news);
+      const igChanged = stableHash(prev.instagramPosts || []) !== stableHash(fresh.instagramPosts || []);
       const layoutChanged = stableHash(prev.settings?.layout) !== stableHash(fresh.settings?.layout);
       const modesChanged = stableHash(prev.settings?.displayModes) !== stableHash(fresh.settings?.displayModes) ||
         stableHash(prev.screens) !== stableHash(fresh.screens);
@@ -1012,6 +1149,9 @@ export async function renderTVDashboard({ mountEl, route, router }) {
           settings: currentData.settings,
           screenConfig
         });
+      }
+      if (igChanged && igSideCtrl) {
+        igSideCtrl.render();
       }
       if (modesChanged || layoutChanged) {
         const effNext = resolveEffectiveScreenLayout(currentData.settings, screenConfig);

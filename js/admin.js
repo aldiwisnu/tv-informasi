@@ -25,6 +25,7 @@ import {
   testGitHubConnection,
   uploadAssetToGitHub
 } from './github.js';
+import { buildInstagramPostCard, extractInstagramEmbedUrl } from './instagram.js';
 import { fetchWordPressNews } from './news.js';
 import {
   clearAdminDraft,
@@ -82,7 +83,7 @@ const MENU_ITEMS = [
   { path: '/admin', label: 'Overview', icon: 'dashboard' },
   { path: '/admin/agenda', label: 'Agenda Pimpinan', icon: 'calendar' },
   { path: '/admin/media', label: 'Multimedia', icon: 'film' },
-  { path: '/admin/news', label: 'Berita Kampus', icon: 'newspaper' },
+  { path: '/admin/news', label: 'Berita & Instagram', icon: 'newspaper' },
   { path: '/admin/ticker', label: 'Running Text', icon: 'megaphone' },
   { path: '/admin/announcements', label: 'Pengumuman Prioritas', icon: 'bell' },
   { path: '/admin/settings', label: 'Pengaturan & Layar', icon: 'settings' },
@@ -99,9 +100,11 @@ const adminStore = {
     agenda: { q: '', leader: '', pub: '', sort: 'date_asc' },
     media: { q: '', type: '', active: '', sort: 'order_asc' },
     news: { q: '', active: '', sort: 'date_desc' },
+    instagram: { q: '', active: '' },
     ticker: { q: '', category: '', sort: 'priority' },
     announcements: { q: '', sort: 'priority' }
   },
+  newsTab: 'news',
   previewState: {
     screenId: 'default',
     source: 'draft'
@@ -1384,9 +1387,36 @@ function openMediaModal(existing, rerender, registerObjectUrl) {
 }
 
 /* ==========================================================================
-   4. BERITA KAMPUS VIEW (WP REST API TEST + MANUAL FALLBACK CRUD)
+   4. BERITA WEBSITE & POSTINGAN INSTAGRAM (@ITPLN) VIEW
    ========================================================================== */
-function buildNewsView({ rerender }) {
+function buildNewsView({ rerender, registerObjectUrl }) {
+  if (!Array.isArray(adminStore.draft.instagramPosts)) {
+    adminStore.draft.instagramPosts = [];
+  }
+  const activeTab = adminStore.newsTab || 'news';
+  const igCount = adminStore.draft.instagramPosts.length;
+  const newsCount = (adminStore.draft.news || []).length;
+
+  const tabSwitcher = el('div', { className: 'card p-2 mb-4 flex flex-wrap gap-2' }, [
+    el('button', {
+      type: 'button',
+      className: `btn btn-sm ${activeTab === 'news' ? 'btn-primary' : 'btn-outline'}`,
+      onClick: () => { adminStore.newsTab = 'news'; rerender(); }
+    }, [createIcon('newspaper', 15), el('span', { text: `Berita Website itpln.ac.id (${newsCount} manual)` })]),
+    el('button', {
+      type: 'button',
+      className: `btn btn-sm ${activeTab === 'instagram' ? 'btn-primary' : 'btn-outline'}`,
+      onClick: () => { adminStore.newsTab = 'instagram'; rerender(); }
+    }, [createIcon('instagram', 15), el('span', { text: `Postingan Instagram @itpln (${igCount})` })])
+  ]);
+
+  if (activeTab === 'instagram') {
+    return el('div', {}, [
+      tabSwitcher,
+      buildInstagramTabView({ rerender, registerObjectUrl })
+    ]);
+  }
+
   const f = adminStore.filters.news;
   const newsCfg = adminStore.draft.settings?.news || {};
 
@@ -1506,6 +1536,7 @@ function buildNewsView({ rerender }) {
   );
 
   return el('div', {}, [
+    tabSwitcher,
     wpStatusPanel,
     toolbar,
     el('div', { className: 'card overflow-hidden' }, el('div', { className: 'data-table-wrap' },
@@ -1521,6 +1552,315 @@ function buildNewsView({ rerender }) {
       ])
     ))
   ]);
+}
+
+function buildInstagramTabView({ rerender, registerObjectUrl }) {
+  const f = adminStore.filters.instagram;
+  let list = [...(adminStore.draft.instagramPosts || [])];
+  if (f.q) {
+    const q = f.q.toLowerCase();
+    list = list.filter((p) => (p.title || '').toLowerCase().includes(q) || (p.caption || '').toLowerCase().includes(q) || (p.handle || '').toLowerCase().includes(q));
+  }
+  if (f.active === 'active') list = list.filter((p) => isItemActive(p));
+  if (f.active === 'inactive') list = list.filter((p) => !isItemActive(p));
+  list.sort((a, b) => Number(a.order ?? 999) - Number(b.order ?? 999) || String(b.date || '').localeCompare(String(a.date || '')));
+
+  const infoBox = el('div', { className: 'card p-4 mb-4 flex flex-wrap items-center justify-between gap-3 bg-[#FDF2F8]/50 border-[#FBCFE8]' }, [
+    el('div', { className: 'space-y-0.5 max-w-3xl' }, [
+      el('div', { className: 'text-sm font-extrabold text-[#9D174D] flex items-center gap-1.5' }, [
+        createIcon('instagram', 16),
+        el('span', { text: 'Postingan Instagram Resmi (@itpln) untuk Layar TV' })
+      ]),
+      el('p', {
+        className: 'text-xs text-[#52607A]',
+        text: 'Tambahkan postingan Instagram berupa Kartu Foto + Caption (paling tajam & anti-blokir di TV) atau tempel URL Embed Instagram (instagram.com/p/... atau /reel/...). Jika daftar ini kosong, TV otomatis menampilkan highlight kampus @itpln.'
+      })
+    ]),
+    el('button', {
+      type: 'button',
+      className: 'btn btn-primary btn-sm',
+      onClick: () => openInstagramModal(null, rerender, registerObjectUrl)
+    }, [createIcon('plus', 15), el('span', { text: 'Tambah Postingan IG' })])
+  ]);
+
+  const toolbar = el('div', { className: 'card p-4 mb-4 flex flex-wrap items-center justify-between gap-3' }, [
+    el('div', { className: 'flex flex-wrap items-center gap-2.5 flex-1' }, [
+      el('input', {
+        type: 'search', className: 'form-input max-w-xs', placeholder: 'Cari judul atau caption Instagram...',
+        value: f.q, onInput: (e) => { f.q = e.target.value; rerender(); }
+      }),
+      el('select', { className: 'form-select max-w-[140px]', onChange: (e) => { f.active = e.target.value; rerender(); } }, [
+        el('option', { value: '', text: 'Semua Status', selected: !f.active }),
+        el('option', { value: 'active', text: 'Aktif', selected: f.active === 'active' }),
+        el('option', { value: 'inactive', text: 'Nonaktif', selected: f.active === 'inactive' })
+      ])
+    ])
+  ]);
+
+  const tbody = el('tbody', {}, list.length === 0
+    ? el('tr', {}, el('td', { colspan: '6', className: 'text-center py-8 text-[#52607A]', text: 'Belum ada postingan Instagram khusus. Klik "Tambah Postingan IG" di atas untuk menambahkan konten @itpln.' }))
+    : list.map((item) => el('tr', { className: 'hover:bg-slate-50' }, [
+        el('td', { className: 'font-extrabold text-[#035B71] tabular-nums', text: `#${item.order ?? '-'}` }),
+        el('td', { className: 'max-w-md' }, [
+          el('div', { className: 'font-bold text-[#172033]', text: item.title || '(Tanpa judul)' }),
+          el('div', { className: 'text-xs text-[#52607A] line-clamp-2', text: item.caption || item.postUrl || '-' })
+        ]),
+        el('td', {}, formatStatusChip(item.displayMode === 'embed' ? 'Embed URL IG' : 'Kartu Foto', item.displayMode === 'embed' ? 'amber' : 'toska')),
+        el('td', { className: 'text-xs whitespace-nowrap text-[#52607A]', text: item.date ? formatDateStrIndo(item.date) : '-' }),
+        el('td', {}, el('button', {
+          type: 'button',
+          onClick: () => {
+            const target = adminStore.draft.instagramPosts.find((p) => p.id === item.id);
+            if (!target) return;
+            target.active = !isItemActive(target);
+            commitDraft(true, `Postingan IG "${target.title}" ${target.active ? 'diaktifkan' : 'dinonaktifkan'}.`);
+            rerender();
+          }
+        }, formatStatusChip(isItemActive(item) ? 'Aktif' : 'Nonaktif', isItemActive(item) ? 'green' : 'slate'))),
+        el('td', { className: 'whitespace-nowrap' }, el('div', { className: 'flex items-center gap-1.5' }, [
+          el('button', { type: 'button', className: 'btn btn-outline btn-sm', title: 'Preview', onClick: () => openInstagramPreviewModal(item) }, createIcon('eye', 14)),
+          el('button', { type: 'button', className: 'btn btn-outline btn-sm', title: 'Edit', onClick: () => openInstagramModal(item, rerender, registerObjectUrl) }, createIcon('edit', 14)),
+          el('button', {
+            type: 'button', className: 'btn btn-outline btn-sm', title: 'Duplikasi',
+            onClick: () => {
+              adminStore.draft.instagramPosts.push({ ...deepClone(item), id: generateId('igp'), title: `${item.title} (Salinan)`, order: adminStore.draft.instagramPosts.length + 1 });
+              commitDraft(true, 'Postingan Instagram diduplikasi.');
+              rerender();
+            }
+          }, createIcon('copy', 14)),
+          el('button', {
+            type: 'button', className: 'btn btn-danger btn-sm', title: 'Hapus',
+            onClick: async () => {
+              const ok = await confirmDialog({ title: 'Hapus Postingan Instagram?', message: `Hapus "${item.title || 'postingan ini'}"?`, confirmLabel: 'Hapus', danger: true });
+              if (!ok) return;
+              adminStore.draft.instagramPosts = adminStore.draft.instagramPosts.filter((p) => p.id !== item.id);
+              commitDraft(true, 'Postingan Instagram dihapus.');
+              rerender();
+            }
+          }, createIcon('trash', 14))
+        ]))
+      ]))
+  );
+
+  return el('div', {}, [
+    infoBox,
+    toolbar,
+    el('div', { className: 'card overflow-hidden' }, el('div', { className: 'data-table-wrap' },
+      el('table', { className: 'data-table' }, [
+        el('thead', {}, el('tr', {}, [
+          el('th', { text: 'Urutan' }),
+          el('th', { text: 'Judul & Caption' }),
+          el('th', { text: 'Tipe Tampilan' }),
+          el('th', { text: 'Tanggal' }),
+          el('th', { text: 'Status' }),
+          el('th', { text: 'Aksi' })
+        ])),
+        tbody
+      ])
+    ))
+  ]);
+}
+
+function openInstagramPreviewModal(item) {
+  const previewWrap = el('div', { style: { height: '460px', display: 'flex', flexDirection: 'column' } },
+    buildInstagramPostCard(item, { compact: false })
+  );
+  const close = openModal({
+    title: `Preview Instagram: ${item.title || '@itpln'}`,
+    bodyNode: previewWrap,
+    footerNodes: [el('button', { type: 'button', className: 'btn btn-primary', text: 'Tutup', onClick: () => close() })]
+  });
+}
+
+function openInstagramModal(existing, rerender, registerObjectUrl) {
+  const isEdit = Boolean(existing);
+  const todayStr = getNowWIB().dateStr;
+  const st = existing ? deepClone(existing) : {
+    id: generateId('igp'),
+    handle: '@itpln',
+    displayMode: 'card',
+    title: '',
+    caption: '',
+    image: './assets/images/bg-gedung-itpln.jpg',
+    postUrl: 'https://www.instagram.com/itpln/',
+    category: 'Kegiatan Kampus',
+    date: todayStr,
+    order: (adminStore.draft.instagramPosts?.length || 0) + 1,
+    active: true
+  };
+
+  const modeSel = el('select', { className: 'form-select' }, [
+    el('option', { value: 'card', text: 'Kartu Foto + Caption (Rekomendasi TV Signage — anti blokir)', selected: st.displayMode !== 'embed' }),
+    el('option', { value: 'embed', text: 'Embed Langsung Link Postingan / Reel Instagram', selected: st.displayMode === 'embed' })
+  ]);
+  const handleIn = el('input', { type: 'text', className: 'form-input', value: st.handle || '@itpln', placeholder: '@itpln' });
+  const titleIn = el('input', { type: 'text', className: 'form-input', value: st.title || '', placeholder: 'Judul singkat postingan (misal: Wisuda Sarjana ITPLN)' });
+  const catIn = el('input', { type: 'text', className: 'form-input', value: st.category || 'Kegiatan Kampus', placeholder: 'Kegiatan, Prestasi, PMB, Reels...' });
+  const dateIn = el('input', { type: 'date', className: 'form-input', value: st.date || todayStr });
+  const orderIn = el('input', { type: 'number', min: '1', max: '999', className: 'form-input', value: String(st.order || 1) });
+  const urlIn = el('input', { type: 'text', className: 'form-input', value: st.postUrl || '', placeholder: 'https://www.instagram.com/p/XXXXXXXX/ atau /reel/XXXXXXXX/' });
+  const imgIn = el('input', { type: 'text', className: 'form-input', value: st.image || '', placeholder: './assets/posters/ig-post.jpg atau https://...' });
+  const capIn = el('textarea', { className: 'form-textarea', rows: '3', placeholder: 'Tulis caption postingan Instagram (bisa sertakan #ITPLN #KampusEnergi)...' });
+  capIn.value = st.caption || '';
+  const actCheck = el('input', { type: 'checkbox', checked: st.active !== false });
+  const errEl = el('div', { className: 'hidden rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700 font-semibold' });
+
+  // Upload langsung foto postingan IG ke GitHub
+  const localPreviewBox = el('div', { className: 'hidden rounded-lg border border-[#00B6B9] bg-[#F3F6FA] p-3 space-y-2' });
+  const localFileInput = el('input', {
+    type: 'file',
+    accept: 'image/jpeg,image/png,image/webp',
+    className: 'block w-full text-xs text-[#52607A] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#035B71] file:text-white hover:file:bg-[#04718C]',
+    onChange: (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const objUrl = registerObjectUrl(URL.createObjectURL(file));
+      const cleanName = file.name.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+      const suggestedPath = `./assets/posters/${cleanName}`;
+      imgIn.value = suggestedPath;
+
+      localPreviewBox.textContent = '';
+      localPreviewBox.classList.remove('hidden');
+      localPreviewBox.appendChild(el('img', { src: objUrl, alt: 'Preview Foto IG', className: 'max-h-40 rounded object-contain mx-auto' }));
+
+      const uploadStatus = el('div', { className: 'hidden text-xs font-semibold rounded-lg px-3 py-2' });
+      const ghUploadBtn = el('button', {
+        type: 'button',
+        className: 'btn btn-primary btn-sm',
+        onClick: async () => {
+          const parsedRepo = parseGitHubRepoUrl(adminStore.draft.settings?.githubRepoUrl);
+          const token = getGitHubToken();
+          if (!parsedRepo) { showToast('URL Repository GitHub belum valid.', 'error'); return; }
+          if (!token) { showToast('Hubungkan Token GitHub dulu lewat menu Import/Export & Publikasi.', 'warning', 4500); return; }
+          ghUploadBtn.disabled = true;
+          ghUploadBtn.textContent = 'Mengunggah...';
+          try {
+            const res = await uploadAssetToGitHub({
+              owner: parsedRepo.owner,
+              repo: parsedRepo.repo,
+              branch: getGitHubBranch(),
+              token,
+              file,
+              folder: 'assets/posters'
+            });
+            imgIn.value = res.relativePath;
+            uploadStatus.className = 'text-xs font-semibold rounded-lg px-3 py-2 bg-emerald-50 border border-emerald-200 text-emerald-900';
+            uploadStatus.textContent = `Berhasil diunggah ke GitHub (${res.repoPath})!`;
+            showToast('Foto Instagram berhasil diunggah ke GitHub!', 'success');
+          } catch (err) {
+            uploadStatus.className = 'text-xs font-semibold rounded-lg px-3 py-2 bg-red-50 border border-red-200 text-red-800';
+            uploadStatus.textContent = `Gagal upload: ${err.message}`;
+          } finally {
+            ghUploadBtn.disabled = false;
+            ghUploadBtn.textContent = 'Upload Foto ke GitHub (assets/posters/)';
+          }
+        }
+      }, [createIcon('upload', 14), el('span', { text: 'Upload Foto ke GitHub (assets/posters/)' })]);
+
+      localPreviewBox.appendChild(el('div', { className: 'flex flex-wrap items-center gap-2' }, [
+        ghUploadBtn,
+        el('span', { className: 'text-[11px] text-[#52607A]', text: hasGitHubToken() ? 'Token GitHub aktif.' : 'Atau upload manual ke folder assets/posters/.' })
+      ]));
+      localPreviewBox.appendChild(uploadStatus);
+    }
+  });
+
+  const photoFieldGroup = el('div', { className: 'space-y-2' }, [
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Path / URL Gambar Postingan Instagram' }), imgIn]),
+    el('div', {}, [
+      el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Upload Foto dari Komputer (JPG/PNG/WEBP)' }),
+      localFileInput
+    ]),
+    localPreviewBox
+  ]);
+
+  const embedHint = el('div', {
+    className: 'rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-[11px] text-amber-900',
+    text: 'Mode Embed menggunakan iframe resmi instagram.com/p/<kode>/embed/. Pastikan postingan bersifat Publik. Catatan: pada beberapa jaringan kantor yang memblokir instagram.com, gunakan mode Kartu Foto + Caption agar 100% pasti tampil.'
+  });
+
+  const syncModeUI = () => {
+    const isEmbed = modeSel.value === 'embed';
+    photoFieldGroup.classList.toggle('hidden', isEmbed);
+    embedHint.classList.toggle('hidden', !isEmbed);
+  };
+  modeSel.addEventListener('change', syncModeUI);
+  syncModeUI();
+
+  const body = el('div', { className: 'space-y-3' }, [
+    errEl,
+    el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' }, [
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#035B71] mb-1', text: 'Mode Tampilan Instagram *' }), modeSel]),
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Akun / Handle' }), handleIn])
+    ]),
+    embedHint,
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Judul Postingan *' }), titleIn]),
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'URL Postingan / Reel Instagram' }), urlIn]),
+    photoFieldGroup,
+    el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Caption Instagram' }), capIn]),
+    el('div', { className: 'grid grid-cols-1 sm:grid-cols-3 gap-3' }, [
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Kategori' }), catIn]),
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Tanggal Post' }), dateIn]),
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Urutan' }), orderIn])
+    ]),
+    el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [actCheck, el('span', { text: 'Postingan aktif ditampilkan di TV' })])
+  ]);
+
+  const close = openModal({
+    title: isEdit ? 'Edit Postingan Instagram (@itpln)' : 'Tambah Postingan Instagram (@itpln)',
+    bodyNode: body,
+    footerNodes: [
+      el('button', { type: 'button', className: 'btn btn-outline', text: 'Batal', onClick: () => close() }),
+      el('button', {
+        type: 'button', className: 'btn btn-primary', text: 'Simpan Postingan IG',
+        onClick: () => {
+          const errs = [];
+          const mode = modeSel.value;
+          if (!titleIn.value.trim()) errs.push('Judul postingan wajib diisi.');
+          if (mode === 'embed' && !extractInstagramEmbedUrl(urlIn.value.trim())) {
+            errs.push('URL Embed Instagram tidak valid (harus format https://www.instagram.com/p/... atau /reel/...).');
+          }
+          if (mode !== 'embed' && imgIn.value.trim() && !isSafeMediaUrl(imgIn.value.trim())) {
+            errs.push('URL/path gambar tidak aman.');
+          }
+          if (urlIn.value.trim() && !isSafeMediaUrl(urlIn.value.trim())) {
+            errs.push('URL Instagram tidak aman.');
+          }
+          if (errs.length) {
+            errEl.textContent = errs.join(' ');
+            errEl.classList.remove('hidden');
+            return;
+          }
+
+          if (!Array.isArray(adminStore.draft.instagramPosts)) adminStore.draft.instagramPosts = [];
+          const updated = {
+            ...st,
+            displayMode: mode,
+            handle: handleIn.value.trim() || '@itpln',
+            title: titleIn.value.trim(),
+            caption: capIn.value.trim(),
+            image: imgIn.value.trim() || './assets/images/bg-gedung-itpln.jpg',
+            postUrl: urlIn.value.trim() || 'https://www.instagram.com/itpln/',
+            category: catIn.value.trim() || 'Kegiatan Kampus',
+            date: dateIn.value.trim() || todayStr,
+            order: Math.max(1, Number(orderIn.value) || 1),
+            active: actCheck.checked
+          };
+
+          if (isEdit) {
+            const idx = adminStore.draft.instagramPosts.findIndex((p) => p.id === existing.id);
+            if (idx >= 0) adminStore.draft.instagramPosts[idx] = updated;
+          } else {
+            adminStore.draft.instagramPosts.push(updated);
+          }
+
+          commitDraft(true, isEdit ? 'Postingan Instagram diperbarui.' : 'Postingan Instagram ditambahkan ke draft.');
+          close();
+          rerender();
+        }
+      })
+    ]
+  });
 }
 
 function openNewsModal(existing, rerender) {
@@ -1938,12 +2278,16 @@ function buildSettingsView({ rerender, router }) {
   ]);
   const curDefSideMode = s.layout.sidePanelMode || 'agenda';
   const defaultSideModeSel = el('select', { className: 'form-select' }, [
-    el('option', { value: 'agenda', text: 'Agenda Pimpinan (Default)', selected: curDefSideMode === 'agenda' }),
-    el('option', { value: 'news', text: 'Berita Kampus (itpln.ac.id / Manual)', selected: curDefSideMode === 'news' }),
-    el('option', { value: 'agenda_news_cycle', text: 'Bergantian Otomatis (Agenda Pimpinan ↔ Berita Kampus)', selected: curDefSideMode === 'agenda_news_cycle' }),
+    el('option', { value: 'agenda', text: 'Agenda Pimpinan (otomatis Berita & IG jika kosong)', selected: curDefSideMode === 'agenda' }),
+    el('option', { value: 'all_info_cycle', text: 'Semua Info Bergantian (Agenda ↔ Berita Website ↔ Instagram)', selected: curDefSideMode === 'all_info_cycle' }),
+    el('option', { value: 'news_instagram_cycle', text: 'Berita Website (itpln.ac.id) ↔ Postingan Instagram (@itpln)', selected: curDefSideMode === 'news_instagram_cycle' }),
+    el('option', { value: 'news', text: 'Berita Website (itpln.ac.id / Manual)', selected: curDefSideMode === 'news' }),
+    el('option', { value: 'instagram', text: 'Postingan Instagram (@itpln)', selected: curDefSideMode === 'instagram' }),
+    el('option', { value: 'agenda_news_cycle', text: 'Agenda Pimpinan ↔ Berita Website', selected: curDefSideMode === 'agenda_news_cycle' }),
     el('option', { value: 'countdown_agenda', text: 'Countdown Event + Agenda Pimpinan', selected: curDefSideMode === 'countdown_agenda' })
   ]);
   const defaultAudioCb = el('input', { type: 'checkbox', checked: Boolean(s.layout.videoAudioEnabled) });
+  const fallbackEmptyAgendaCb = el('input', { type: 'checkbox', checked: s.agenda.fallbackToNewsAndInstagramWhenEmpty !== false });
   const headerHIn = el('input', { type: 'number', min: '8', max: '16', className: 'form-input', value: String(s.layout.headerHeight) });
   const footerHIn = el('input', { type: 'number', min: '6', max: '14', className: 'form-input', value: String(s.layout.footerHeight) });
   const leftWIn = el('input', { type: 'number', min: '22', max: '60', className: 'form-input', value: String(s.layout.leftColumnWidth) });
@@ -2023,7 +2367,8 @@ function buildSettingsView({ rerender, router }) {
         itemsPerPage: Math.max(3, Math.min(5, Number(perPageIn.value) || 4)),
         pageIntervalSeconds: Math.max(5, Number(pageSecIn.value) || 10),
         hideCompleted: hideCompCb.checked,
-        mergeMultiLeader: mergeLeadCb.checked
+        mergeMultiLeader: mergeLeadCb.checked,
+        fallbackToNewsAndInstagramWhenEmpty: fallbackEmptyAgendaCb.checked
       };
       s.displayModes.alwaysShowMainDashboard = alwaysMainCb.checked;
       modeControls.forEach((mc) => {
@@ -2047,7 +2392,10 @@ function buildSettingsView({ rerender, router }) {
 
   const sideModeLabel = (mode) => {
     if (mode === 'news') return 'Berita';
+    if (mode === 'instagram') return 'Instagram';
+    if (mode === 'news_instagram_cycle') return 'Berita ↔ IG';
     if (mode === 'agenda_news_cycle') return 'Agenda ↔ Berita';
+    if (mode === 'all_info_cycle') return 'Agenda ↔ Berita ↔ IG';
     if (mode === 'countdown_agenda') return 'Countdown+Agenda';
     return 'Agenda';
   };
@@ -2223,6 +2571,7 @@ function buildSettingsView({ rerender, router }) {
         el('div', { className: 'flex flex-wrap gap-6 mt-3' }, [
           el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [hideCompCb, el('span', { text: 'Sembunyikan agenda yang sudah selesai' })]),
           el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [mergeLeadCb, el('span', { text: 'Gabungkan agenda dengan beberapa pimpinan' })]),
+          el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold text-[#035B71] cursor-pointer' }, [fallbackEmptyAgendaCb, el('span', { text: 'Jika agenda kosong, otomatis tampilkan Berita Website & Instagram (@itpln)' })]),
           el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold text-[#035B71] cursor-pointer' }, [defaultAudioCb, el('span', { text: 'Aktifkan suara video secara default (untuk TV Kiosk)' })])
         ])
       ]),
@@ -2297,9 +2646,12 @@ function openScreenModal(existing, rerender) {
   const initialSideMode = st.sidePanelMode || 'inherit';
   const sideModeSel = el('select', { className: 'form-select' }, [
     el('option', { value: 'inherit', text: 'Ikuti Default Layar Utama', selected: initialSideMode === 'inherit' }),
-    el('option', { value: 'agenda', text: 'Agenda Pimpinan', selected: initialSideMode === 'agenda' }),
-    el('option', { value: 'news', text: 'Berita Kampus (itpln.ac.id / Manual)', selected: initialSideMode === 'news' }),
-    el('option', { value: 'agenda_news_cycle', text: 'Bergantian Otomatis (Agenda Pimpinan ↔ Berita Kampus)', selected: initialSideMode === 'agenda_news_cycle' }),
+    el('option', { value: 'agenda', text: 'Agenda Pimpinan (otomatis Berita & IG jika kosong)', selected: initialSideMode === 'agenda' }),
+    el('option', { value: 'all_info_cycle', text: 'Semua Info Bergantian (Agenda ↔ Berita Website ↔ Instagram)', selected: initialSideMode === 'all_info_cycle' }),
+    el('option', { value: 'news_instagram_cycle', text: 'Berita Website (itpln.ac.id) ↔ Postingan Instagram (@itpln)', selected: initialSideMode === 'news_instagram_cycle' }),
+    el('option', { value: 'news', text: 'Berita Website (itpln.ac.id / Manual)', selected: initialSideMode === 'news' }),
+    el('option', { value: 'instagram', text: 'Postingan Instagram (@itpln)', selected: initialSideMode === 'instagram' }),
+    el('option', { value: 'agenda_news_cycle', text: 'Agenda Pimpinan ↔ Berita Website', selected: initialSideMode === 'agenda_news_cycle' }),
     el('option', { value: 'countdown_agenda', text: 'Countdown Event + Agenda Pimpinan', selected: initialSideMode === 'countdown_agenda' })
   ]);
   const sideModeBox = el('div', { className: 'rounded-lg bg-slate-50 border border-[#D9E2EC] p-3 space-y-1.5' }, [
@@ -2307,7 +2659,7 @@ function openScreenModal(existing, rerender) {
     sideModeSel,
     el('p', {
       className: 'text-[11px] text-[#52607A]',
-      text: 'Atur apakah layar Split / Fokus Media ini menampilkan Agenda Pimpinan, Berita Kampus itpln.ac.id, bergantian otomatis, atau Countdown Event + Agenda.'
+      text: 'Atur apakah layar ini menampilkan Agenda Pimpinan, Berita Website itpln.ac.id, Postingan Instagram @itpln, atau bergantian otomatis di antara ketiganya.'
     })
   ]);
 
@@ -2364,7 +2716,7 @@ function openScreenModal(existing, rerender) {
   const syncPresetBoxes = () => {
     const val = presetSel.value;
     const usesWidth = val === 'split' || val === 'split_right' || val === 'triple_stack';
-    const usesSideContent = val === 'inherit' || val === 'split' || val === 'split_right' || val === 'media_focus';
+    const usesSideContent = val !== 'media_only';
     splitConfigBox.classList.toggle('hidden', !usesWidth);
     focusConfigBox.classList.toggle('hidden', val !== 'media_focus');
     sideModeBox.classList.toggle('hidden', !usesSideContent);
