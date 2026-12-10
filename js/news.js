@@ -5,7 +5,7 @@
  * dari ./data/content.json apabila API diblokir CORS, offline, atau gagal merespons.
  */
 
-import { formatDateStrIndo, isSafeMediaUrl, stripHtmlToText } from './utils.js';
+import { createIcon, el, formatDateStrIndo, isSafeMediaUrl, stripHtmlToText } from './utils.js';
 
 const DEFAULT_FALLBACK_IMG = './assets/images/news-placeholder.svg';
 
@@ -177,5 +177,111 @@ export class NewsFeedManager {
     if (this.abortCtrl) this.abortCtrl.abort();
     if (this.refreshTimer) window.clearInterval(this.refreshTimer);
     this.refreshTimer = null;
+  }
+}
+
+/**
+ * Controller Panel Berita Kampus untuk kolom samping Split / 3-Zona Broadcast / Papan Informasi.
+ * Menampilkan kartu berita terbaru (live WP API itpln.ac.id + fallback manual) dengan auto-pagination.
+ */
+export class NewsSidebarController {
+  constructor({ mountEl, getNewsItems, getSource = () => 'manual', settings = {}, compact = false, maxItemsOverride = 0 }) {
+    this.mountEl = mountEl;
+    this.getNewsItems = getNewsItems || (() => []);
+    this.getSource = getSource;
+    this.settings = settings || {};
+    this.compact = Boolean(compact);
+    this.maxItemsOverride = Number(maxItemsOverride) || 0;
+    this.pageIndex = 0;
+    this.pageTimer = null;
+  }
+
+  start() {
+    this.render();
+    const intervalSec = Math.max(6, Number(this.settings?.agenda?.pageIntervalSeconds || 10));
+    this.pageTimer = window.setInterval(() => {
+      const items = this.getNewsItems() || [];
+      const perPage = this._getPerPage();
+      const totalPages = Math.max(1, Math.ceil(items.length / perPage));
+      if (totalPages > 1) {
+        this.pageIndex = (this.pageIndex + 1) % totalPages;
+        this.render();
+      }
+    }, intervalSec * 1000);
+  }
+
+  _getPerPage() {
+    if (this.maxItemsOverride > 0) return this.maxItemsOverride;
+    if (this.compact) return 3;
+    return window.innerHeight <= 800 ? 3 : 4;
+  }
+
+  render() {
+    if (!this.mountEl) return;
+    const items = this.getNewsItems() || [];
+    const perPage = this._getPerPage();
+    const totalPages = Math.max(1, Math.ceil(items.length / perPage));
+    if (this.pageIndex >= totalPages) this.pageIndex = 0;
+    const pageItems = items.slice(this.pageIndex * perPage, (this.pageIndex + 1) * perPage);
+    const isWp = this.getSource() === 'wordpress';
+
+    const header = el('div', { className: 'tv-panel-header' }, [
+      el('div', { className: 'tv-panel-title-group' }, [
+        el('div', { className: 'tv-panel-accent toska' }),
+        el('div', { className: 'tv-panel-title', text: 'BERITA KAMPUS' })
+      ]),
+      el('div', { className: 'tv-panel-meta' }, [
+        el('span', { className: 'tv-scope-badge', text: isWp ? 'itpln.ac.id' : 'Berita Resmi' }),
+        totalPages > 1
+          ? el('span', { className: 'tv-page-indicator tabular-nums', text: `${this.pageIndex + 1} / ${totalPages}` })
+          : null
+      ])
+    ]);
+
+    if (pageItems.length === 0) {
+      this.mountEl.textContent = '';
+      this.mountEl.appendChild(header);
+      this.mountEl.appendChild(el('div', { className: 'tv-agenda-empty' }, [
+        el('div', { className: 'tv-empty-icon-box' }, createIcon('newspaper', 32)),
+        el('div', { className: 'tv-empty-title', text: 'Memuat Berita Kampus ITPLN' }),
+        el('p', { className: 'tv-empty-desc', text: 'Informasi terbaru kampus dapat diakses melalui itpln.ac.id/news.html/.' })
+      ]));
+      return;
+    }
+
+    const body = el('div', { className: 'tv-news-sidebar-body' }, pageItems.map((n) => {
+      const img = el('img', {
+        src: isSafeMediaUrl(n.image) ? n.image : DEFAULT_FALLBACK_IMG,
+        alt: n.title || 'Berita ITPLN'
+      });
+      img.addEventListener('error', () => {
+        if (!img.src.endsWith('news-placeholder.svg')) img.src = DEFAULT_FALLBACK_IMG;
+      });
+      return el('article', { className: 'tv-news-sidebar-card' }, [
+        el('div', { className: 'tv-news-sidebar-thumb' }, img),
+        el('div', { className: 'tv-news-sidebar-info' }, [
+          el('div', { className: 'tv-news-sidebar-date', text: `${n.dateFormatted || formatDateStrIndo(n.date)} • ${n.category || 'ITPLN'}` }),
+          el('h3', { className: 'tv-news-sidebar-title', text: n.title || 'Berita ITPLN' }),
+          !this.compact && n.summary ? el('p', { className: 'tv-news-sidebar-summary', text: n.summary }) : null
+        ])
+      ]);
+    }));
+
+    const footer = el('div', { className: 'tv-agenda-footer' }, [
+      el('div', { className: 'tv-agenda-dots' },
+        Array.from({ length: totalPages }, (_, idx) => el('span', { className: `tv-dot ${idx === this.pageIndex ? 'active' : ''}` }))
+      ),
+      el('div', { className: 'tv-agenda-foot-note', text: 'Sumber: itpln.ac.id' })
+    ]);
+
+    this.mountEl.textContent = '';
+    this.mountEl.appendChild(header);
+    this.mountEl.appendChild(body);
+    this.mountEl.appendChild(footer);
+  }
+
+  destroy() {
+    if (this.pageTimer) window.clearInterval(this.pageTimer);
+    this.pageTimer = null;
   }
 }

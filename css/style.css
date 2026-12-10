@@ -835,35 +835,38 @@ body.tv-mode-active {
   right: 0;
   bottom: 0;
   z-index: 6;
-  padding: clamp(10px, 1.4vh, 26px) clamp(14px, 1.5vw, 34px);
-  background: linear-gradient(180deg, rgba(2, 44, 56, 0) 0%, rgba(2, 62, 78, 0.9) 45%, rgba(2, 44, 56, 0.97) 100%);
+  padding: clamp(8px, 1.15vh, 22px) clamp(14px, 1.5vw, 32px);
+  background: linear-gradient(180deg, rgba(2, 44, 56, 0) 0%, rgba(2, 44, 56, 0.72) 55%, rgba(2, 44, 56, 0.9) 100%);
   color: var(--color-white);
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
+  gap: 14px;
   pointer-events: none;
 }
 
 .tv-media-caption-title {
-  font-size: clamp(0.95rem, 1.3vw, 2.4rem);
-  font-weight: 800;
+  font-size: clamp(0.88rem, 1.18vw, 2.2rem);
+  font-weight: 700;
   line-height: 1.22;
 }
 
 .tv-media-caption-sub {
-  font-size: clamp(0.76rem, 0.92vw, 1.7rem);
-  color: rgba(255, 255, 255, 0.84);
-  margin-top: 3px;
+  font-size: clamp(0.72rem, 0.86vw, 1.55rem);
+  color: rgba(255, 255, 255, 0.76);
+  margin-top: 2px;
 }
 
 .tv-media-badge {
-  font-size: clamp(0.68rem, 0.8vw, 1.45rem);
-  font-weight: 800;
-  background: var(--color-toska);
-  color: var(--color-navy);
-  padding: clamp(3px, 0.35vh, 8px) clamp(10px, 0.8vw, 18px);
+  font-size: clamp(0.62rem, 0.7vw, 1.25rem);
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(4px);
+  padding: clamp(2px, 0.25vh, 6px) clamp(8px, 0.65vw, 14px);
   border-radius: 999px;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -1547,4 +1550,152 @@ body.tv-mode-active {
   background: var(--color-toska);
   width: 0%;
   transition: width 0.25s linear;
+}
+
+/* ==========================================================================
+   VARIASI LAYOUT PER-SCREEN (SPLIT TERBALIK, 3-ZONA BROADCAST, NEWS SIDEBAR)
+   ========================================================================== */
+.tv-main.mode-split-right {
+  grid-template-columns: var(--tv-right-w) var(--tv-left-w);
+}
+
+.tv-main.mode-triple-stack {
+  grid-template-columns: var(--tv-right-w) var(--tv-left-w);
+}
+
+.tv-main.mode-info-dual {
+  grid-template-columns: 1fr 1fr;
+}
+
+.tv-right-stack {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: clamp(10px, 1.1vh, 22px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Panel Berita Sidebar (Split Agenda / Berita / 3-Zona) */
+.tv-news-sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: clamp(8px, 1vh, 20px) clamp(10px, 1.1vw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1vh, 18px);
+}
+
+.tv-news-sidebar-card {
+  display: grid;
+  grid-template-columns: clamp(78px, 7vw, 165px) 1fr;
+  gap: clamp(8px, 0.85vw, 18px);
+  border: 1px solid var(--color-border);
+  border-left: clamp(4px, 0.35vw, 8px) solid var(--color-toska);
+  border-radius: clamp(8px, 0.7vw, 14px);
+  background: var(--color-white);
+  padding: clamp(7px, 0.85vh, 16px);
+  align-items: center;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+  animation: fadeSlideIn 0.35s ease;
+}
+
+.tv-news-sidebar-thumb {
+  width: 100%;
+  height: 100%;
+  max-height: clamp(68px, 11vh, 180px);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--color-navy-dark);
+}
+
+.tv-news-sidebar-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.tv-news-sidebar-info {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(3px, 0.4vh, 8px);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tv-news-sidebar-date {
+  font-size: clamp(0.66rem, 0.74vw, 1.35rem);
+  font-weight: 700;
+  color: var(--color-toska-dark);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.tv-news-sidebar-title {
+  font-size: clamp(0.84rem, 1.05vw, 1.95rem);
+  font-weight: 800;
+  color: var(--color-text);
+  line-height: 1.24;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tv-news-sidebar-summary {
+  font-size: clamp(0.72rem, 0.84vw, 1.5rem);
+  color: var(--color-text-muted);
+  line-height: 1.32;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Compact Countdown Strip di atas panel Agenda (mode countdown_agenda) */
+.tv-mini-countdown-card {
+  background: var(--color-navy);
+  color: var(--color-white);
+  padding: clamp(8px, 1vh, 18px) clamp(12px, 1.15vw, 24px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 2px solid var(--color-toska);
+  flex-shrink: 0;
+}
+
+.tv-mini-cd-title {
+  font-size: clamp(0.76rem, 0.92vw, 1.65rem);
+  font-weight: 800;
+  color: var(--color-white);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tv-mini-cd-sub {
+  font-size: clamp(0.64rem, 0.72vw, 1.3rem);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.tv-mini-cd-timer {
+  font-size: clamp(0.8rem, 0.98vw, 1.8rem);
+  font-weight: 800;
+  color: var(--color-gold);
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 199, 44, 0.35);
+  padding: 4px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tv-ctrl-btn.audio-on {
+  background: var(--color-toska-dark);
+  border-color: rgba(255, 255, 255, 0.45);
 }

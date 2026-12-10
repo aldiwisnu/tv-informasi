@@ -14,6 +14,10 @@ export const LEADERS_LIST = [
 
 export const WIB_TIMEZONE = 'Asia/Jakarta';
 
+export function pad2(num) {
+  return String(Math.max(0, Math.floor(Number(num) || 0))).padStart(2, '0');
+}
+
 /**
  * Mengembalikan komponen tanggal & waktu aktual pada zona waktu Asia/Jakarta (WIB).
  */
@@ -235,12 +239,12 @@ export function extractYouTubeId(input) {
   }
 }
 
-export function buildYouTubeEmbedUrl(input, { loop = true, enableJsApi = false } = {}) {
+export function buildYouTubeEmbedUrl(input, { loop = true, enableJsApi = true, muted = true } = {}) {
   const id = extractYouTubeId(input);
   if (!id) return null;
   const params = new URLSearchParams({
     autoplay: '1',
-    mute: '1',
+    mute: muted ? '1' : '0',
     rel: '0',
     modestbranding: '1',
     playsinline: '1',
@@ -382,7 +386,9 @@ const SVG_PATHS = {
   alertTriangle: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
   checkCircle: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/>',
   award: '<circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>',
-  externalLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>'
+  externalLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  volume2: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
+  volumeX: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'
 };
 
 export function createIcon(name, size = 18, className = '') {

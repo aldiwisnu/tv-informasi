@@ -169,7 +169,7 @@ export function buildCountdownSlideElement(eventItem, registerTimer) {
  * Controller Multimedia Player di sisi kanan Dashboard TV.
  */
 export class MediaPlayerController {
-  constructor({ mountEl, headerMetaEl = null, media, events, getNewsItems, settings, screenConfig, onCycleComplete = null }) {
+  constructor({ mountEl, headerMetaEl = null, media, events, getNewsItems, settings, screenConfig, onCycleComplete = null, muted = true }) {
     this.mountEl = mountEl;
     this.headerMetaEl = headerMetaEl;
     this.media = media || [];
@@ -178,6 +178,7 @@ export class MediaPlayerController {
     this.settings = settings || {};
     this.screenConfig = screenConfig || {};
     this.onCycleComplete = onCycleComplete;
+    this.muted = Boolean(muted);
 
     this.playlist = [];
     this.currentIndex = 0;
@@ -189,8 +190,38 @@ export class MediaPlayerController {
     this.progressTimer = null;
     this.extraIntervals = [];
     this.activeVideoEl = null;
+    this.activeIframeEl = null;
     this.ytMessageHandler = null;
     this.destroyed = false;
+  }
+
+  /**
+   * Mengubah status suara (mute / unmute) secara langsung tanpa mengulang video.
+   */
+  setMuted(isMuted) {
+    this.muted = Boolean(isMuted);
+    if (this.activeVideoEl) {
+      this.activeVideoEl.muted = this.muted;
+      if (!this.muted) {
+        this.activeVideoEl.volume = 1;
+        this.activeVideoEl.play().catch(() => {
+          this.activeVideoEl.muted = true;
+        });
+      }
+    }
+    if (this.activeIframeEl && this.activeIframeEl.contentWindow) {
+      try {
+        if (this.muted) {
+          this.activeIframeEl.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'mute', args: [] }), '*');
+        } else {
+          this.activeIframeEl.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+          this.activeIframeEl.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+          this.activeIframeEl.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*');
+        }
+      } catch {
+        // Abaikan jika iframe belum siap
+      }
+    }
   }
 
   _resolveItemDuration(item, fallbackSec = 15) {
@@ -247,6 +278,7 @@ export class MediaPlayerController {
       window.removeEventListener('message', this.ytMessageHandler);
       this.ytMessageHandler = null;
     }
+    this.activeIframeEl = null;
 
     if (this.activeVideoEl) {
       try {
@@ -368,7 +400,8 @@ export class MediaPlayerController {
     const playUntilEnd = this._shouldPlayUntilEnd(item);
     const embedUrl = buildYouTubeEmbedUrl(item.url, {
       loop: !playUntilEnd,
-      enableJsApi: playUntilEnd
+      enableJsApi: true,
+      muted: this.muted
     });
     if (!embedUrl) {
       this._next(true);
@@ -383,8 +416,9 @@ export class MediaPlayerController {
       referrerpolicy: 'strict-origin-when-cross-origin',
       allowfullscreen: true
     });
+    this.activeIframeEl = iframe;
 
-    const caption = this._buildCaption(item, playUntilEnd ? 'VIDEO YOUTUBE • SAMPAI SELESAI' : 'VIDEO YOUTUBE');
+    const caption = this._buildCaption(item, 'YouTube');
     const slide = el('div', { className: 'tv-media-slide' }, [
       el('div', { className: 'tv-media-frame-16x9' },
         el('div', { className: 'tv-video-aspect-16x9' }, iframe)
@@ -396,6 +430,27 @@ export class MediaPlayerController {
     this.mountEl.appendChild(slide);
 
     const configuredSec = this._resolveItemDuration(item, 30);
+
+    const applyAudioState = () => {
+      try {
+        iframe.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
+        if (!this.muted) {
+          iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'unMute', args: [] }), '*');
+          iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }), '*');
+        }
+        if (playUntilEnd) {
+          iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }), '*');
+        }
+      } catch {
+        // fallback aman
+      }
+    };
+
+    iframe.addEventListener('load', () => {
+      applyAudioState();
+      const retryId = window.setTimeout(applyAudioState, 1000);
+      this.extraIntervals.push(retryId);
+    });
 
     if (!playUntilEnd) {
       this._startProgressAndTimer(configuredSec);
@@ -416,22 +471,6 @@ export class MediaPlayerController {
       }, Math.max(15, sec) * 1000);
     };
     resetSafetyTimer(fallbackSec);
-
-    const sendListening = () => {
-      try {
-        iframe.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
-        iframe.contentWindow?.postMessage(JSON.stringify({ event: 'command', func: 'addEventListener', args: ['onStateChange'] }), '*');
-      } catch {
-        // Cross-origin postMessage fallback ke timer durasi
-      }
-    };
-
-    iframe.addEventListener('load', () => {
-      sendListening();
-      // Ulangi 1x setelah 1 detik untuk memastikan player YouTube siap menerima handshake
-      const retryId = window.setTimeout(sendListening, 1000);
-      this.extraIntervals.push(retryId);
-    });
 
     this.ytMessageHandler = (event) => {
       if (this.destroyed) return;
@@ -478,11 +517,11 @@ export class MediaPlayerController {
       className: 'tv-media-video',
       src: item.url,
       autoplay: true,
-      muted: true,
+      muted: this.muted,
       playsinline: true,
       preload: 'auto'
     });
-    video.muted = true;
+    video.muted = this.muted;
     this.activeVideoEl = video;
 
     const fill = el('div', { className: 'tv-media-progress-fill' });
@@ -515,7 +554,15 @@ export class MediaPlayerController {
         this.loadTimeout = null;
       }
       video.play().catch(() => {
-        if (!this.slideTimer) resetSafetyTimer(configuredSec);
+        // Jika browser memblokir autoplay bersuara, fallback otomatis ke muted agar video tetap berjalan
+        if (!video.muted) {
+          video.muted = true;
+          video.play().catch(() => {
+            if (!this.slideTimer) resetSafetyTimer(configuredSec);
+          });
+        } else if (!this.slideTimer) {
+          resetSafetyTimer(configuredSec);
+        }
       });
     });
 
@@ -537,7 +584,7 @@ export class MediaPlayerController {
       el('div', { className: 'tv-media-frame-16x9' },
         el('div', { className: 'tv-video-aspect-16x9' }, video)
       ),
-      this._buildCaption(item, playUntilEnd ? 'VIDEO MP4 • SAMPAI SELESAI' : 'VIDEO MP4')
+      this._buildCaption(item, 'Video')
     ]);
 
     this.mountEl.textContent = '';

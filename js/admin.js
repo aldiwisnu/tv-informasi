@@ -1927,11 +1927,23 @@ function buildSettingsView({ rerender, router }) {
   const repoIn = el('input', { type: 'text', className: 'form-input', value: s.githubRepoUrl || '' });
 
   // Layout (Acuan Default untuk seluruh layar)
+  const curDefPreset = s.layout.defaultPreset || 'split';
   const defaultPresetSel = el('select', { className: 'form-select' }, [
-    el('option', { value: 'split', text: 'Split 2 Kolom (Agenda Kiri + Multimedia Kanan)', selected: (s.layout.defaultPreset || 'split') === 'split' }),
-    el('option', { value: 'media_focus', text: 'Fokus Informasi & Multimedia Penuh + Slide Agenda Singkat', selected: s.layout.defaultPreset === 'media_focus' }),
-    el('option', { value: 'media_only', text: 'Hanya Informasi & Multimedia Penuh (100%)', selected: s.layout.defaultPreset === 'media_only' })
+    el('option', { value: 'split', text: 'Split 2 Kolom (Panel Info Kiri + Multimedia Kanan)', selected: curDefPreset === 'split' }),
+    el('option', { value: 'split_right', text: 'Split 2 Kolom Terbalik (Multimedia Kiri + Panel Info Kanan)', selected: curDefPreset === 'split_right' }),
+    el('option', { value: 'media_focus', text: 'Fokus Multimedia Penuh (100%) + Slide Info Singkat', selected: curDefPreset === 'media_focus' }),
+    el('option', { value: 'media_only', text: 'Hanya Informasi & Multimedia Penuh (100%)', selected: curDefPreset === 'media_only' }),
+    el('option', { value: 'triple_stack', text: '3-Zona Broadcast (Multimedia Kiri + Agenda & Berita Kanan)', selected: curDefPreset === 'triple_stack' }),
+    el('option', { value: 'agenda_news_split', text: 'Papan Informasi 2 Kolom (Agenda Kiri + Berita Kampus Kanan)', selected: curDefPreset === 'agenda_news_split' })
   ]);
+  const curDefSideMode = s.layout.sidePanelMode || 'agenda';
+  const defaultSideModeSel = el('select', { className: 'form-select' }, [
+    el('option', { value: 'agenda', text: 'Agenda Pimpinan (Default)', selected: curDefSideMode === 'agenda' }),
+    el('option', { value: 'news', text: 'Berita Kampus (itpln.ac.id / Manual)', selected: curDefSideMode === 'news' }),
+    el('option', { value: 'agenda_news_cycle', text: 'Bergantian Otomatis (Agenda Pimpinan ↔ Berita Kampus)', selected: curDefSideMode === 'agenda_news_cycle' }),
+    el('option', { value: 'countdown_agenda', text: 'Countdown Event + Agenda Pimpinan', selected: curDefSideMode === 'countdown_agenda' })
+  ]);
+  const defaultAudioCb = el('input', { type: 'checkbox', checked: Boolean(s.layout.videoAudioEnabled) });
   const headerHIn = el('input', { type: 'number', min: '8', max: '16', className: 'form-input', value: String(s.layout.headerHeight) });
   const footerHIn = el('input', { type: 'number', min: '6', max: '14', className: 'form-input', value: String(s.layout.footerHeight) });
   const leftWIn = el('input', { type: 'number', min: '22', max: '60', className: 'form-input', value: String(s.layout.leftColumnWidth) });
@@ -1995,6 +2007,8 @@ function buildSettingsView({ rerender, router }) {
       s.githubRepoUrl = repoIn.value.trim() || 'https://github.com/aldiwisnu/tv-informasi';
       s.layout = {
         defaultPreset: defaultPresetSel.value || 'split',
+        sidePanelMode: defaultSideModeSel.value || 'agenda',
+        videoAudioEnabled: defaultAudioCb.checked,
         headerHeight: h,
         mainHeight: 100 - h - f,
         footerHeight: f,
@@ -2031,26 +2045,49 @@ function buildSettingsView({ rerender, router }) {
     }
   }, [createIcon('checkCircle', 16), el('span', { text: 'Simpan Pengaturan' })]);
 
+  const sideModeLabel = (mode) => {
+    if (mode === 'news') return 'Berita';
+    if (mode === 'agenda_news_cycle') return 'Agenda ↔ Berita';
+    if (mode === 'countdown_agenda') return 'Countdown+Agenda';
+    return 'Agenda';
+  };
+
   const describeScreenLayout = (sc) => {
     const p = sc.layoutPreset || 'inherit';
+    const sm = (sc.sidePanelMode && sc.sidePanelMode !== 'inherit') ? sc.sidePanelMode : (s.layout.sidePanelMode || 'agenda');
+    const smLabel = sideModeLabel(sm);
+    const audioTag = sc.videoAudioEnabled ? ' • Audio' : '';
+
     if (p === 'media_focus') {
       const dur = sc.agendaSlideDuration || s.layout.agendaSlideDuration || 15;
       const intv = sc.agendaSlideInterval || s.layout.agendaSlideInterval || 60;
       return {
         text: sc.agendaAfterFullCycle
-          ? `Fokus Multimedia (1 Siklus) + Agenda (${dur}d)`
-          : `Fokus Multimedia (${intv}d) + Agenda (${dur}d)`,
+          ? `Fokus Media (1 Siklus) + ${smLabel} (${dur}d)${audioTag}`
+          : `Fokus Media (${intv}d) + ${smLabel} (${dur}d)${audioTag}`,
         variant: 'navy'
       };
     }
     if (p === 'media_only') {
-      return { text: 'Multimedia Penuh 100%', variant: 'blue' };
+      return { text: `Multimedia Penuh 100%${audioTag}`, variant: 'blue' };
     }
     if (p === 'split') {
       const lw = Math.max(22, Math.min(60, Number(sc.leftColumnWidth || s.layout.leftColumnWidth || 40)));
-      return { text: `Split Agenda ${lw}% / Media ${100 - lw}%`, variant: 'toska' };
+      return { text: `Split ${smLabel} ${lw}% / Media ${100 - lw}%${audioTag}`, variant: 'toska' };
     }
-    return { text: 'Ikuti Default Utama', variant: 'slate' };
+    if (p === 'split_right') {
+      const lw = Math.max(22, Math.min(60, Number(sc.leftColumnWidth || s.layout.leftColumnWidth || 40)));
+      return { text: `Split Terbalik Media ${100 - lw}% / ${smLabel} ${lw}%${audioTag}`, variant: 'toska' };
+    }
+    if (p === 'triple_stack') {
+      const lw = Math.max(22, Math.min(60, Number(sc.leftColumnWidth || s.layout.leftColumnWidth || 34)));
+      return { text: `3-Zona Media ${100 - lw}% + Agenda & Berita${audioTag}`, variant: 'navy' };
+    }
+    if (p === 'agenda_news_split') {
+      return { text: 'Papan Info: Agenda 50% / Berita 50%', variant: 'green' };
+    }
+    const customSideTag = (sc.sidePanelMode && sc.sidePanelMode !== 'inherit') ? ` (${smLabel})` : '';
+    return { text: `Ikuti Default Utama${customSideTag}${audioTag}`, variant: 'slate' };
   };
 
   // --- SECTION MULTI-SCREEN ---
@@ -2169,22 +2206,24 @@ function buildSettingsView({ rerender, router }) {
       ]),
       el('div', { className: 'border-t border-[#D9E2EC] pt-4' }, [
         el('h3', { className: 'text-sm font-extrabold text-[#035B71] mb-3', text: 'Komposisi Layar (Acuan Default) & Engine Agenda' }),
-        el('div', { className: 'grid grid-cols-1 md:grid-cols-3 gap-3 mb-3' }, [
+        el('div', { className: 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-3' }, [
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Mode Komposisi Default Layar Utama' }), defaultPresetSel]),
-          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Tampil Multimedia → Slide Agenda (dtk)' }), slideIntIn]),
-          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Durasi Slide Agenda Singkat (dtk)' }), slideDurIn])
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Isi Panel Samping / Slide Info Default' }), defaultSideModeSel]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Tampil Multimedia → Slide Info (dtk)' }), slideIntIn]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Durasi Slide Info Singkat (dtk)' }), slideDurIn])
         ]),
         el('div', { className: 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3' }, [
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Header (%)' }), headerHIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Footer (%)' }), footerHIn]),
-          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Kolom Agenda (22-60%)' }), leftWIn]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Kolom Info (22-60%)' }), leftWIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Segera Dimulai (mnt)' }), soonIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Agenda/Halaman (3-5)' }), perPageIn]),
           el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Ganti Halaman (dtk)' }), pageSecIn])
         ]),
         el('div', { className: 'flex flex-wrap gap-6 mt-3' }, [
           el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [hideCompCb, el('span', { text: 'Sembunyikan agenda yang sudah selesai' })]),
-          el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [mergeLeadCb, el('span', { text: 'Gabungkan agenda dengan beberapa pimpinan' })])
+          el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [mergeLeadCb, el('span', { text: 'Gabungkan agenda dengan beberapa pimpinan' })]),
+          el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold text-[#035B71] cursor-pointer' }, [defaultAudioCb, el('span', { text: 'Aktifkan suara video secara default (untuk TV Kiosk)' })])
         ])
       ]),
       el('div', { className: 'border-t border-[#D9E2EC] pt-4' }, [
@@ -2242,20 +2281,48 @@ function openScreenModal(existing, rerender) {
   const locIn = el('input', { type: 'text', className: 'form-input', value: st.location || '', placeholder: 'Lokasi fisik TV' });
   const alwaysCb = el('input', { type: 'checkbox', checked: st.alwaysShowMainDashboard !== false });
 
-  // Komposisi Layar Khusus Per-Screen
+  // Komposisi Layar Khusus Per-Screen (7 Variasi)
   const initialPreset = st.layoutPreset || 'inherit';
   const presetSel = el('select', { className: 'form-select' }, [
     el('option', { value: 'inherit', text: 'Ikuti Layar Utama (Default)', selected: initialPreset === 'inherit' }),
-    el('option', { value: 'split', text: 'Split 2 Kolom — Kustom Proporsi Agenda / Multimedia', selected: initialPreset === 'split' }),
-    el('option', { value: 'media_focus', text: 'Fokus Multimedia Penuh (100%) + Slide Agenda Singkat', selected: initialPreset === 'media_focus' }),
-    el('option', { value: 'media_only', text: 'Hanya Informasi & Multimedia Penuh (100%)', selected: initialPreset === 'media_only' })
+    el('option', { value: 'split', text: 'Split 2 Kolom — Panel Info Kiri + Multimedia Kanan', selected: initialPreset === 'split' }),
+    el('option', { value: 'split_right', text: 'Split 2 Kolom Terbalik — Multimedia Kiri + Panel Info Kanan', selected: initialPreset === 'split_right' }),
+    el('option', { value: 'media_focus', text: 'Fokus Multimedia Penuh (100%) + Slide Info Singkat Bergantian', selected: initialPreset === 'media_focus' }),
+    el('option', { value: 'media_only', text: 'Hanya Informasi & Multimedia Penuh (100%)', selected: initialPreset === 'media_only' }),
+    el('option', { value: 'triple_stack', text: '3-Zona Broadcast — Multimedia Besar Kiri + Agenda & Berita Kanan', selected: initialPreset === 'triple_stack' }),
+    el('option', { value: 'agenda_news_split', text: 'Papan Informasi 2 Kolom — Agenda Pimpinan Kiri + Berita Kampus Kanan', selected: initialPreset === 'agenda_news_split' })
+  ]);
+
+  // Pilihan Konten Panel Samping / Slide Info (Fleksibel per Lantai / TV)
+  const initialSideMode = st.sidePanelMode || 'inherit';
+  const sideModeSel = el('select', { className: 'form-select' }, [
+    el('option', { value: 'inherit', text: 'Ikuti Default Layar Utama', selected: initialSideMode === 'inherit' }),
+    el('option', { value: 'agenda', text: 'Agenda Pimpinan', selected: initialSideMode === 'agenda' }),
+    el('option', { value: 'news', text: 'Berita Kampus (itpln.ac.id / Manual)', selected: initialSideMode === 'news' }),
+    el('option', { value: 'agenda_news_cycle', text: 'Bergantian Otomatis (Agenda Pimpinan ↔ Berita Kampus)', selected: initialSideMode === 'agenda_news_cycle' }),
+    el('option', { value: 'countdown_agenda', text: 'Countdown Event + Agenda Pimpinan', selected: initialSideMode === 'countdown_agenda' })
+  ]);
+  const sideModeBox = el('div', { className: 'rounded-lg bg-slate-50 border border-[#D9E2EC] p-3 space-y-1.5' }, [
+    el('label', { className: 'block text-xs font-bold text-[#035B71]', text: 'Isi Panel Pendamping / Slide Info Singkat' }),
+    sideModeSel,
+    el('p', {
+      className: 'text-[11px] text-[#52607A]',
+      text: 'Atur apakah layar Split / Fokus Media ini menampilkan Agenda Pimpinan, Berita Kampus itpln.ac.id, bergantian otomatis, atau Countdown Event + Agenda.'
+    })
   ]);
 
   const initLeftW = Math.max(22, Math.min(60, Number(st.leftColumnWidth || globalLayout.leftColumnWidth || 30)));
-  const splitRatioText = el('div', {
-    className: 'text-xs font-bold text-[#035B71] tabular-nums',
-    text: `Agenda Kiri ${initLeftW}%  |  Informasi & Multimedia Kanan ${100 - initLeftW}%`
-  });
+  const splitRatioText = el('div', { className: 'text-xs font-bold text-[#035B71] tabular-nums' });
+  const updateSplitRatioLabel = (v) => {
+    const p = presetSel.value;
+    if (p === 'split_right') {
+      splitRatioText.textContent = `Multimedia Kiri ${100 - v}%  |  Panel Info Kanan ${v}%`;
+    } else if (p === 'triple_stack') {
+      splitRatioText.textContent = `Multimedia Kiri ${100 - v}%  |  Tumpukan Agenda & Berita Kanan ${v}%`;
+    } else {
+      splitRatioText.textContent = `Panel Info Kiri ${v}%  |  Informasi & Multimedia Kanan ${100 - v}%`;
+    }
+  };
   const splitRange = el('input', {
     type: 'range',
     min: '22',
@@ -2263,17 +2330,14 @@ function openScreenModal(existing, rerender) {
     step: '2',
     value: String(initLeftW),
     className: 'w-full accent-[#035B71] cursor-pointer',
-    onInput: (e) => {
-      const v = Number(e.target.value);
-      splitRatioText.textContent = `Agenda Kiri ${v}%  |  Informasi & Multimedia Kanan ${100 - v}%`;
-    }
+    onInput: (e) => updateSplitRatioLabel(Number(e.target.value))
   });
   const splitConfigBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2' }, [
     splitRatioText,
     splitRange,
     el('div', { className: 'flex justify-between text-[11px] text-[#4C6773]' }, [
-      el('span', { text: 'Agenda Ramping (22% / Media 78%)' }),
-      el('span', { text: 'Agenda Besar (60% / Media 40%)' })
+      el('span', { text: 'Panel Info Ramping (22% / Media 78%)' }),
+      el('span', { text: 'Panel Info Besar (60% / Media 40%)' })
     ])
   ]);
 
@@ -2281,21 +2345,30 @@ function openScreenModal(existing, rerender) {
   const scDurationIn = el('input', { type: 'number', min: '8', max: '180', className: 'form-input', value: String(st.agendaSlideDuration || globalLayout.agendaSlideDuration || 15) });
   const scFullCycleCb = el('input', { type: 'checkbox', checked: Boolean(st.agendaAfterFullCycle) });
   const focusConfigBox = el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3 space-y-2.5' }, [
-    el('div', { className: 'text-xs font-bold text-[#035B71]', text: 'Pengaturan Rotasi Multimedia Penuh ↔ Slide Agenda Singkat' }),
+    el('div', { className: 'text-xs font-bold text-[#035B71]', text: 'Pengaturan Rotasi Multimedia Penuh ↔ Slide Info Singkat' }),
     el('label', { className: 'inline-flex items-center gap-2 text-xs font-semibold text-[#035B71] cursor-pointer' }, [
       scFullCycleCb,
-      el('span', { text: 'Selesaikan 1 siklus penuh playlist multimedia dulu sebelum pindah ke Slide Agenda (agar video tidak terpotong)' })
+      el('span', { text: 'Selesaikan 1 siklus penuh playlist multimedia dulu sebelum pindah ke Slide Info (agar video tidak terpotong)' })
     ]),
     el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' }, [
       el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Multimedia Penuh (dtk, jika tidak 1 siklus)' }), scIntervalIn]),
-      el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Slide Agenda Singkat (dtk)' }), scDurationIn])
+      el('div', {}, [el('label', { className: 'block text-[11px] font-bold text-[#52607A] mb-1', text: 'Durasi Slide Info Singkat (dtk)' }), scDurationIn])
     ])
   ]);
 
+  const screenAudioCb = el('input', {
+    type: 'checkbox',
+    checked: st.videoAudioEnabled !== undefined ? Boolean(st.videoAudioEnabled) : Boolean(globalLayout.videoAudioEnabled)
+  });
+
   const syncPresetBoxes = () => {
     const val = presetSel.value;
-    splitConfigBox.classList.toggle('hidden', val !== 'split');
+    const usesWidth = val === 'split' || val === 'split_right' || val === 'triple_stack';
+    const usesSideContent = val === 'inherit' || val === 'split' || val === 'split_right' || val === 'media_focus';
+    splitConfigBox.classList.toggle('hidden', !usesWidth);
     focusConfigBox.classList.toggle('hidden', val !== 'media_focus');
+    sideModeBox.classList.toggle('hidden', !usesSideContent);
+    updateSplitRatioLabel(Number(splitRange.value));
   };
   presetSel.addEventListener('change', syncPresetBoxes);
   syncPresetBoxes();
@@ -2344,6 +2417,7 @@ function openScreenModal(existing, rerender) {
       el('div', { className: 'space-y-2 pt-1' }, [
         el('label', { className: 'block text-xs font-bold text-[#035B71]', text: 'Komposisi Layar Khusus' }),
         presetSel,
+        sideModeBox,
         splitConfigBox,
         focusConfigBox
       ]),
@@ -2355,7 +2429,16 @@ function openScreenModal(existing, rerender) {
         el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Playlist Khusus Layar Ini (kosong = semua media aktif)' }),
         el('div', { className: 'max-h-36 overflow-y-auto border rounded-lg p-2 bg-slate-50 space-y-1' }, mediaCbs.map((x) => x.node))
       ]),
-      el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [alwaysCb, el('span', { text: 'Selalu tampilkan tampilan utama (nonaktifkan jika ingin rotasi Berita/Poster Fullscreen)' })])
+      el('div', { className: 'space-y-2 pt-1' }, [
+        el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold text-[#035B71] cursor-pointer' }, [
+          screenAudioCb,
+          el('span', { text: 'Aktifkan suara video pada layar ini (untuk TV dengan speaker / Mode Kiosk)' })
+        ]),
+        el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer block' }, [
+          alwaysCb,
+          el('span', { text: 'Selalu tampilkan tampilan utama (nonaktifkan jika ingin rotasi Berita/Poster Fullscreen)' })
+        ])
+      ])
     ]),
     footerNodes: [
       el('button', { type: 'button', className: 'btn btn-outline', text: 'Batal', onClick: () => close() }),
@@ -2378,6 +2461,8 @@ function openScreenModal(existing, rerender) {
             name: nameIn.value.trim(),
             location: locIn.value.trim(),
             layoutPreset: presetSel.value || 'inherit',
+            sidePanelMode: sideModeSel.value || 'inherit',
+            videoAudioEnabled: screenAudioCb.checked,
             leftColumnWidth: Math.max(22, Math.min(60, Number(splitRange.value) || 40)),
             agendaSlideInterval: Math.max(15, Number(scIntervalIn.value) || 60),
             agendaSlideDuration: Math.max(8, Number(scDurationIn.value) || 15),

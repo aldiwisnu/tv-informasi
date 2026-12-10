@@ -16,7 +16,7 @@ import {
   MediaPlayerController,
   selectActivePlaylist
 } from './media.js';
-import { NewsFeedManager } from './news.js';
+import { NewsFeedManager, NewsSidebarController } from './news.js';
 import { fetchPublishedData, KEY_ADMIN_DRAFT, loadAdminDraft, loadDataForTV } from './storage.js';
 import { TickerController } from './ticker.js';
 import {
@@ -28,6 +28,7 @@ import {
   getNowWIB,
   isSafeMediaUrl,
   isWithinDateRange,
+  pad2,
   stableHash
 } from './utils.js';
 
@@ -38,7 +39,8 @@ export function resolveEffectiveScreenLayout(settings = {}, screenConfig = {}) {
     ? rawPreset
     : (globalLayout.defaultPreset || 'split');
 
-  const rawLeft = (rawPreset === 'split' && Number.isFinite(Number(screenConfig?.leftColumnWidth)))
+  const usesWidthSlider = rawPreset === 'split' || rawPreset === 'split_right' || rawPreset === 'triple_stack';
+  const rawLeft = (usesWidthSlider && Number.isFinite(Number(screenConfig?.leftColumnWidth)))
     ? Number(screenConfig.leftColumnWidth)
     : Number(globalLayout.leftColumnWidth ?? 40);
   const leftColumnWidth = Math.max(22, Math.min(60, rawLeft));
@@ -55,8 +57,19 @@ export function resolveEffectiveScreenLayout(settings = {}, screenConfig = {}) {
     ? Boolean(screenConfig?.agendaAfterFullCycle)
     : Boolean(globalLayout.agendaAfterFullCycle);
 
+  const rawSideMode = screenConfig?.sidePanelMode;
+  const sidePanelMode = (rawSideMode && rawSideMode !== 'inherit')
+    ? rawSideMode
+    : (globalLayout.sidePanelMode || 'agenda');
+
+  const videoAudioEnabled = screenConfig?.videoAudioEnabled !== undefined
+    ? Boolean(screenConfig.videoAudioEnabled)
+    : Boolean(globalLayout.videoAudioEnabled);
+
   return {
     preset,
+    sidePanelMode,
+    videoAudioEnabled,
     leftColumnWidth,
     rightColumnWidth: 100 - leftColumnWidth,
     agendaSlideInterval,
@@ -112,9 +125,13 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   let activeAbort = null;
 
   let agendaCtrl = null;
+  let newsSideCtrl = null;
+  let sideCycleTimer = null;
+  let miniCdTimer = null;
   let mediaCtrl = null;
   let tickerCtrl = null;
   let newsMgr = null;
+  let activeFullscreenIframe = null;
 
   // Mode rotasi state
   let modeCycle = ['dashboard'];
@@ -131,9 +148,12 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   currentData = loaded.data;
   screenConfig = resolveScreenConfig(currentData, requestedScreenId);
 
+  const initialEffLayout = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
+  let isMuted = !initialEffLayout.videoAudioEnabled;
+
   // Bangun kerangka TV 100vw x 100vh
   const shell = el('div', { className: 'tv-shell' });
-  applyLayoutVariables(shell, currentData.settings?.layout, resolveEffectiveScreenLayout(currentData.settings, screenConfig));
+  applyLayoutVariables(shell, currentData.settings?.layout, initialEffLayout);
 
   // --- HEADER ELEMENTS ---
   const logoImg = el('img', {
@@ -205,7 +225,57 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     }
   };
 
+  const audioBtn = el('button', {
+    type: 'button',
+    className: `tv-ctrl-btn ${isMuted ? '' : 'audio-on'}`,
+    title: 'Aktifkan / Matikan Suara Video (Tekan M)'
+  });
+
+  const syncAudioBtnUI = () => {
+    audioBtn.textContent = '';
+    audioBtn.className = `tv-ctrl-btn ${isMuted ? '' : 'audio-on'}`;
+    audioBtn.appendChild(createIcon(isMuted ? 'volumeX' : 'volume2', 15));
+    audioBtn.appendChild(el('span', { text: isMuted ? 'Suara: Mute' : 'Suara: Aktif' }));
+  };
+
+  const applyAudioStateToPlayers = () => {
+    if (mediaCtrl) mediaCtrl.setMuted(isMuted);
+    if (activeFullscreenVideo) {
+      activeFullscreenVideo.muted = isMuted;
+      if (!isMuted) {
+        activeFullscreenVideo.volume = 1;
+        activeFullscreenVideo.play?.().catch(() => {});
+      }
+    }
+    if (activeFullscreenIframe && activeFullscreenIframe.contentWindow) {
+      try {
+        activeFullscreenIframe.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: isMuted ? 'mute' : 'unMute', args: [] }),
+          '*'
+        );
+        if (!isMuted) {
+          activeFullscreenIframe.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: 'setVolume', args: [100] }),
+            '*'
+          );
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const toggleAudio = () => {
+    isMuted = !isMuted;
+    syncAudioBtnUI();
+    applyAudioStateToPlayers();
+  };
+
+  audioBtn.addEventListener('click', toggleAudio);
+  syncAudioBtnUI();
+
   const hoverControls = el('div', { className: 'tv-hover-controls' }, [
+    audioBtn,
     el('button', {
       type: 'button',
       className: 'tv-ctrl-btn',
@@ -254,7 +324,10 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   // --- NEWS MANAGER (WP REST API + FALLBACK) ---
   newsMgr = new NewsFeedManager({
     newsSettings: currentData.settings?.news,
-    manualNews: currentData.news
+    manualNews: currentData.news,
+    onUpdate: () => {
+      if (newsSideCtrl) newsSideCtrl.render();
+    }
   });
   newsMgr.start();
 
@@ -268,6 +341,25 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   tickerCtrl.render();
 
   // --- HELPER CLEANUP MODE AKTIF ---
+  const teardownSideControllers = () => {
+    if (sideCycleTimer) {
+      window.clearInterval(sideCycleTimer);
+      sideCycleTimer = null;
+    }
+    if (miniCdTimer) {
+      window.clearInterval(miniCdTimer);
+      miniCdTimer = null;
+    }
+    if (agendaCtrl) {
+      agendaCtrl.destroy();
+      agendaCtrl = null;
+    }
+    if (newsSideCtrl) {
+      newsSideCtrl.destroy();
+      newsSideCtrl = null;
+    }
+  };
+
   const teardownMainStage = () => {
     if (modeTimer) {
       window.clearTimeout(modeTimer);
@@ -285,10 +377,8 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       }
       activeFullscreenVideo = null;
     }
-    if (agendaCtrl) {
-      agendaCtrl.destroy();
-      agendaCtrl = null;
-    }
+    activeFullscreenIframe = null;
+    teardownSideControllers();
     if (mediaCtrl) {
       mediaCtrl.destroy();
       mediaCtrl = null;
@@ -303,12 +393,19 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       ? Boolean(screenConfig.alwaysShowMainDashboard)
       : dm.alwaysShowMainDashboard !== false;
 
-    // Mode Fokus Multimedia Penuh + Slide Agenda Singkat Bergantian
+    // Mode Fokus Multimedia Penuh + Slide Info Singkat Bergantian (Agenda / Berita / Bergantian)
     if (eff.preset === 'media_focus') {
-      const cycle = ['dashboard', 'agenda_fullscreen'];
+      const cycle = ['dashboard'];
+      if (eff.sidePanelMode === 'news') {
+        cycle.push('news_fullscreen');
+      } else if (eff.sidePanelMode === 'agenda_news_cycle') {
+        cycle.push('agenda_fullscreen', 'news_fullscreen');
+      } else {
+        cycle.push('agenda_fullscreen');
+      }
       if (!alwaysMain) {
         if (dm.priority_announcement?.enabled && getActivePriorityAnnouncements().length > 0) cycle.push('priority_announcement');
-        if (dm.news_fullscreen?.enabled && newsMgr.getItems().length > 0) cycle.push('news_fullscreen');
+        if (dm.news_fullscreen?.enabled && newsMgr.getItems().length > 0 && !cycle.includes('news_fullscreen')) cycle.push('news_fullscreen');
         if (dm.achievement_fullscreen?.enabled && getMediaByType('achievement').length > 0) cycle.push('achievement_fullscreen');
         if (dm.poster_fullscreen?.enabled && getMediaByType('poster', 'image').length > 0) cycle.push('poster_fullscreen');
       }
@@ -360,20 +457,143 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     );
   };
 
-  // --- RENDER MODE: DASHBOARD UTAMA (Adaptif sesuai Preset Layar: Split / Fokus Multimedia / Multimedia Penuh) ---
+  // Helper mount konten panel pendamping (Agenda / Berita / Bergantian / Countdown + Agenda)
+  const mountSidePanel = (panelEl, mode = 'agenda', { compact = false, maxNewsItems = 0 } = {}) => {
+    const mountAgendaInto = (targetEl) => {
+      if (agendaCtrl) {
+        agendaCtrl.destroy();
+        agendaCtrl = null;
+      }
+      agendaCtrl = new AgendaPanelController({
+        mountEl: targetEl,
+        agendas: currentData.agendas,
+        events: currentData.events,
+        settings: currentData.settings,
+        screenConfig,
+        compact
+      });
+      agendaCtrl.start();
+    };
+
+    const mountNewsInto = (targetEl) => {
+      if (newsSideCtrl) {
+        newsSideCtrl.destroy();
+        newsSideCtrl = null;
+      }
+      newsSideCtrl = new NewsSidebarController({
+        mountEl: targetEl,
+        getNewsItems: () => newsMgr.getItems(),
+        getSource: () => newsMgr.activeSource,
+        settings: currentData.settings,
+        compact,
+        maxItemsOverride: maxNewsItems
+      });
+      newsSideCtrl.start();
+    };
+
+    if (mode === 'news') {
+      mountNewsInto(panelEl);
+      return;
+    }
+
+    if (mode === 'agenda_news_cycle') {
+      let showingNews = false;
+      const renderSide = () => {
+        if (agendaCtrl) {
+          agendaCtrl.destroy();
+          agendaCtrl = null;
+        }
+        if (newsSideCtrl) {
+          newsSideCtrl.destroy();
+          newsSideCtrl = null;
+        }
+        if (showingNews) {
+          mountNewsInto(panelEl);
+        } else {
+          mountAgendaInto(panelEl);
+        }
+      };
+      renderSide();
+      sideCycleTimer = window.setInterval(() => {
+        showingNews = !showingNews;
+        renderSide();
+      }, 25000);
+      return;
+    }
+
+    if (mode === 'countdown_agenda') {
+      const activeEvents = (currentData.events || []).filter((ev) => ev && ev.active !== false && ev.targetDate);
+      const pickedEv = activeEvents[0] || null;
+      panelEl.textContent = '';
+
+      if (pickedEv) {
+        const timerBadge = el('div', { className: 'tv-mini-cd-timer tabular-nums', text: '--h --j --m' });
+        const strip = el('div', { className: 'tv-mini-countdown-card' }, [
+          el('div', { style: { minWidth: '0', flex: '1' } }, [
+            el('div', { className: 'tv-mini-cd-sub', text: 'HITUNG MUNDUR EVENT' }),
+            el('div', { className: 'tv-mini-cd-title', text: pickedEv.title || 'Event Kampus ITPLN' })
+          ]),
+          timerBadge
+        ]);
+        const updateMiniCd = () => {
+          const targetMs = new Date(pickedEv.targetDate).getTime();
+          const diff = Math.max(0, targetMs - Date.now());
+          if (!Number.isFinite(targetMs) || diff <= 0) {
+            timerBadge.textContent = 'HARI INI';
+            return;
+          }
+          const d = Math.floor(diff / 86400000);
+          const h = Math.floor((diff % 86400000) / 3600000);
+          const m = Math.floor((diff % 3600000) / 60000);
+          const s = Math.floor((diff % 60000) / 1000);
+          timerBadge.textContent = d > 0 ? `${d}h ${pad2(h)}j ${pad2(m)}m` : `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+        };
+        updateMiniCd();
+        miniCdTimer = window.setInterval(updateMiniCd, 1000);
+        panelEl.appendChild(strip);
+      }
+
+      const agendaSlot = el('div', { style: { flex: '1', minHeight: '0', display: 'flex', flexDirection: 'column', overflow: 'hidden' } });
+      panelEl.appendChild(agendaSlot);
+      mountAgendaInto(agendaSlot);
+      return;
+    }
+
+    // Default: Agenda Pimpinan
+    mountAgendaInto(panelEl);
+  };
+
+  // --- RENDER MODE: DASHBOARD UTAMA (Adaptif sesuai 6 Preset Layar) ---
   const renderMainDashboardStage = () => {
     const eff = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
     applyLayoutVariables(shell, currentData.settings?.layout, eff);
     mainEl.textContent = '';
 
-    // Mode Fokus Multimedia Penuh atau Multimedia Only: Informasi & Multimedia 100% penuh!
+    const createMediaPanelNode = (extraHeaderChip = null) => {
+      const mediaMeta = el('span', { className: 'tv-scope-badge', text: 'Multimedia' });
+      const mediaStage = el('div', { className: 'tv-media-stage' });
+      const mediaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Informasi dan Multimedia Kampus' }, [
+        el('div', { className: 'tv-panel-header' }, [
+          el('div', { className: 'tv-panel-title-group' }, [
+            el('div', { className: 'tv-panel-accent toska' }),
+            el('div', { className: 'tv-panel-title', text: 'INFORMASI & MULTIMEDIA' })
+          ]),
+          el('div', { className: 'tv-panel-meta' }, [extraHeaderChip, mediaMeta])
+        ]),
+        mediaStage
+      ]);
+      return { mediaPanel, mediaStage, mediaMeta };
+    };
+
+    // 1. Mode Fokus Multimedia Penuh atau Multimedia Only: Informasi & Multimedia 100% penuh
     if (eff.preset === 'media_focus' || eff.preset === 'media_only') {
       mainEl.className = 'tv-main mode-fullscreen-stage';
-      const mediaMeta = el('span', { className: 'tv-scope-badge', text: 'Multimedia' });
 
-      // Tampilkan info singkat agenda aktif di header multimedia bila ada (khusus media_focus)
       let ongoingChip = null;
       if (eff.preset === 'media_focus') {
+        const slideTargetLabel = eff.sidePanelMode === 'news'
+          ? 'Berita'
+          : (eff.sidePanelMode === 'agenda_news_cycle' ? 'Agenda & Berita' : 'Agenda');
         const todayAgendas = selectAgendasForScope({
           agendas: currentData.agendas,
           scope: 'today',
@@ -384,25 +604,14 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         const liveCount = todayAgendas.filter((a) => a._status?.code === 'ongoing').length;
         ongoingChip = el('span', {
           className: 'tv-scope-badge',
-          style: liveCount > 0 ? { backgroundColor: '#DCFCE7', color: '#166534' } : {},
-          text: liveCount > 0
+          style: (liveCount > 0 && eff.sidePanelMode !== 'news') ? { backgroundColor: '#DCFCE7', color: '#166534' } : {},
+          text: (liveCount > 0 && eff.sidePanelMode !== 'news')
             ? `${liveCount} Agenda Berlangsung`
-            : (eff.agendaAfterFullCycle ? 'Slide Agenda setelah 1 siklus media' : `Slide Agenda tiap ${eff.agendaSlideInterval} dtk`)
+            : (eff.agendaAfterFullCycle ? `Slide ${slideTargetLabel} setelah 1 siklus` : `Slide ${slideTargetLabel} tiap ${eff.agendaSlideInterval} dtk`)
         });
       }
 
-      const mediaStage = el('div', { className: 'tv-media-stage' });
-      const mediaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Informasi dan Multimedia Kampus' }, [
-        el('div', { className: 'tv-panel-header' }, [
-          el('div', { className: 'tv-panel-title-group' }, [
-            el('div', { className: 'tv-panel-accent toska' }),
-            el('div', { className: 'tv-panel-title', text: 'INFORMASI & MULTIMEDIA' })
-          ]),
-          el('div', { className: 'tv-panel-meta' }, [ongoingChip, mediaMeta])
-        ]),
-        mediaStage
-      ]);
-
+      const { mediaPanel, mediaStage, mediaMeta } = createMediaPanelNode(ongoingChip);
       mainEl.appendChild(mediaPanel);
       mediaCtrl = new MediaPlayerController({
         mountEl: mediaStage,
@@ -412,6 +621,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         getNewsItems: () => newsMgr.getItems(),
         settings: currentData.settings,
         screenConfig,
+        muted: isMuted,
         onCycleComplete: (eff.preset === 'media_focus' && eff.agendaAfterFullCycle && modeCycle.length > 1)
           ? () => {
               advanceMode();
@@ -423,36 +633,101 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       return;
     }
 
-    // Mode Split 2 Kolom (Agenda Kiri + Multimedia Kanan) dengan lebar proporsional per layar
-    const isCompactAgenda = eff.leftColumnWidth <= 32;
-    mainEl.className = isCompactAgenda ? 'tv-main compact-agenda' : 'tv-main';
+    // 2. Mode 3-Zona Broadcast (Multimedia Besar Kiri + Agenda & Berita Bertumpuk di Kanan)
+    if (eff.preset === 'triple_stack') {
+      mainEl.className = 'tv-main mode-triple-stack compact-agenda';
+      const { mediaPanel, mediaStage, mediaMeta } = createMediaPanelNode();
+      const topAgendaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda Pimpinan' });
+      const bottomNewsPanel = el('section', { className: 'tv-panel', 'aria-label': 'Berita Kampus' });
+      const rightStack = el('div', { className: 'tv-right-stack' }, [topAgendaPanel, bottomNewsPanel]);
 
-    const agendaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda Pimpinan' });
-    const mediaMeta = el('span', { className: 'tv-scope-badge', text: 'Multimedia' });
-    const mediaStage = el('div', { className: 'tv-media-stage' });
-    const mediaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Multimedia Kampus' }, [
-      el('div', { className: 'tv-panel-header' }, [
-        el('div', { className: 'tv-panel-title-group' }, [
-          el('div', { className: 'tv-panel-accent toska' }),
-          el('div', { className: 'tv-panel-title', text: 'INFORMASI & MULTIMEDIA' })
-        ]),
-        mediaMeta
-      ]),
-      mediaStage
-    ]);
+      mainEl.appendChild(mediaPanel);
+      mainEl.appendChild(rightStack);
 
-    mainEl.appendChild(agendaPanel);
-    mainEl.appendChild(mediaPanel);
+      mediaCtrl = new MediaPlayerController({
+        mountEl: mediaStage,
+        headerMetaEl: mediaMeta,
+        media: currentData.media,
+        events: currentData.events,
+        getNewsItems: () => newsMgr.getItems(),
+        settings: currentData.settings,
+        screenConfig,
+        muted: isMuted
+      });
+      mediaCtrl.start();
 
-    agendaCtrl = new AgendaPanelController({
-      mountEl: agendaPanel,
-      agendas: currentData.agendas,
-      events: currentData.events,
-      settings: currentData.settings,
-      screenConfig,
-      compact: isCompactAgenda
-    });
-    agendaCtrl.start();
+      agendaCtrl = new AgendaPanelController({
+        mountEl: topAgendaPanel,
+        agendas: currentData.agendas,
+        events: currentData.events,
+        settings: currentData.settings,
+        screenConfig,
+        compact: true
+      });
+      agendaCtrl.start();
+
+      newsSideCtrl = new NewsSidebarController({
+        mountEl: bottomNewsPanel,
+        getNewsItems: () => newsMgr.getItems(),
+        getSource: () => newsMgr.activeSource,
+        settings: currentData.settings,
+        compact: true,
+        maxItemsOverride: 2
+      });
+      newsSideCtrl.start();
+      return;
+    }
+
+    // 3. Mode Papan Informasi 2 Kolom (Agenda Pimpinan Kiri + Berita Kampus Kanan)
+    if (eff.preset === 'agenda_news_split') {
+      mainEl.className = 'tv-main mode-info-dual';
+      const leftAgendaPanel = el('section', { className: 'tv-panel', 'aria-label': 'Agenda Pimpinan' });
+      const rightNewsPanel = el('section', { className: 'tv-panel', 'aria-label': 'Berita Kampus' });
+
+      mainEl.appendChild(leftAgendaPanel);
+      mainEl.appendChild(rightNewsPanel);
+
+      agendaCtrl = new AgendaPanelController({
+        mountEl: leftAgendaPanel,
+        agendas: currentData.agendas,
+        events: currentData.events,
+        settings: currentData.settings,
+        screenConfig,
+        compact: false
+      });
+      agendaCtrl.start();
+
+      newsSideCtrl = new NewsSidebarController({
+        mountEl: rightNewsPanel,
+        getNewsItems: () => newsMgr.getItems(),
+        getSource: () => newsMgr.activeSource,
+        settings: currentData.settings,
+        compact: false
+      });
+      newsSideCtrl.start();
+      return;
+    }
+
+    // 4. Mode Split 2 Kolom (Kiri atau Terbalik Kanan) dengan panel dinamis (Agenda / Berita / Bergantian / Countdown+Agenda)
+    const isCompactSide = eff.leftColumnWidth <= 32;
+    const isSplitRight = eff.preset === 'split_right';
+    const mainClasses = ['tv-main'];
+    if (isSplitRight) mainClasses.push('mode-split-right');
+    if (isCompactSide) mainClasses.push('compact-agenda');
+    mainEl.className = mainClasses.join(' ');
+
+    const sidePanel = el('section', { className: 'tv-panel', 'aria-label': 'Panel Informasi Pendamping' });
+    const { mediaPanel, mediaStage, mediaMeta } = createMediaPanelNode();
+
+    if (isSplitRight) {
+      mainEl.appendChild(mediaPanel);
+      mainEl.appendChild(sidePanel);
+    } else {
+      mainEl.appendChild(sidePanel);
+      mainEl.appendChild(mediaPanel);
+    }
+
+    mountSidePanel(sidePanel, eff.sidePanelMode, { compact: isCompactSide });
 
     mediaCtrl = new MediaPlayerController({
       mountEl: mediaStage,
@@ -461,7 +736,8 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       events: currentData.events,
       getNewsItems: () => newsMgr.getItems(),
       settings: currentData.settings,
-      screenConfig
+      screenConfig,
+      muted: isMuted
     });
     mediaCtrl.start();
   };
@@ -545,18 +821,18 @@ export async function renderTVDashboard({ mountEl, route, router }) {
 
       const stage = el('div', { className: 'tv-media-stage' });
       if (picked.type === 'youtube') {
-        const embedUrl = buildYouTubeEmbedUrl(picked.url);
+        const embedUrl = buildYouTubeEmbedUrl(picked.url, { muted: isMuted, enableJsApi: true });
         if (!embedUrl) return advanceMode();
+        const iframeEl = el('iframe', {
+          className: 'tv-media-iframe',
+          src: embedUrl,
+          title: picked.title || 'Video Fullscreen ITPLN',
+          allow: 'autoplay; encrypted-media; picture-in-picture',
+          referrerpolicy: 'strict-origin-when-cross-origin'
+        });
+        activeFullscreenIframe = iframeEl;
         stage.appendChild(el('div', { className: 'tv-media-frame-16x9' },
-          el('div', { className: 'tv-video-aspect-16x9' },
-            el('iframe', {
-              className: 'tv-media-iframe',
-              src: embedUrl,
-              title: picked.title || 'Video Fullscreen ITPLN',
-              allow: 'autoplay; encrypted-media; picture-in-picture',
-              referrerpolicy: 'strict-origin-when-cross-origin'
-            })
-          )
+          el('div', { className: 'tv-video-aspect-16x9' }, iframeEl)
         ));
         scheduleNextMode(picked.duration || dm.video_fullscreen?.duration || 45);
       } else {
@@ -564,13 +840,19 @@ export async function renderTVDashboard({ mountEl, route, router }) {
           className: 'tv-media-video',
           src: picked.url,
           autoplay: true,
-          muted: true,
+          muted: isMuted,
           playsinline: true
         });
-        video.muted = true;
+        video.muted = isMuted;
         activeFullscreenVideo = video;
         video.addEventListener('ended', () => advanceMode());
         video.addEventListener('error', () => advanceMode());
+        video.play?.().catch(() => {
+          if (!video.muted) {
+            video.muted = true;
+            video.play?.().catch(() => {});
+          }
+        });
         stage.appendChild(el('div', { className: 'tv-media-frame-16x9' },
           el('div', { className: 'tv-video-aspect-16x9' }, video)
         ));
@@ -732,6 +1014,9 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         });
       }
       if (modesChanged || layoutChanged) {
+        const effNext = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
+        isMuted = !effNext.videoAudioEnabled;
+        syncAudioBtnUI();
         modeIndex = 0;
         renderCurrentMode();
       }
@@ -765,7 +1050,10 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     screenConfig = resolveScreenConfig(currentData, requestedScreenId);
     institutionEl.textContent = currentData.settings?.institutionName || 'Institut Teknologi PLN';
     titleEl.textContent = currentData.settings?.displayTitle || 'TV Informasi Kampus';
-    applyLayoutVariables(shell, currentData.settings?.layout, resolveEffectiveScreenLayout(currentData.settings, screenConfig));
+    const effDraft = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
+    applyLayoutVariables(shell, currentData.settings?.layout, effDraft);
+    isMuted = !effDraft.videoAudioEnabled;
+    syncAudioBtnUI();
     if (newsMgr) {
       newsMgr.updateConfig({ newsSettings: currentData.settings?.news, manualNews: currentData.news });
     }
@@ -779,6 +1067,8 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     if (e.key === 'f' || e.key === 'F') {
       toggleFullscreen();
+    } else if (e.key === 'm' || e.key === 'M') {
+      toggleAudio();
     } else if (e.key === 'a' || e.key === 'A') {
       router.navigate('/admin');
     }

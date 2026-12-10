@@ -25,6 +25,8 @@ export function getDefaultSettings() {
     githubRepoUrl: 'https://github.com/aldiwisnu/tv-informasi',
     layout: {
       defaultPreset: 'split',
+      sidePanelMode: 'agenda',
+      videoAudioEnabled: false,
       headerHeight: 10,
       mainHeight: 82,
       footerHeight: 8,
