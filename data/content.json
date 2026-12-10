@@ -1,6 +1,6 @@
 {
-  "version": 7,
-  "updatedAt": "2026-12-09T08:56:04.385Z",
+  "version": 8,
+  "updatedAt": "2026-12-10T02:36:49.157Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -197,7 +197,8 @@
       "active": true,
       "isDemo": false,
       "description": "",
-      "eventId": "evt-01"
+      "eventId": "evt-01",
+      "playUntilEnd": true
     },
     {
       "id": "med-pos-01",
