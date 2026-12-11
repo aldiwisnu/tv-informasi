@@ -26,6 +26,7 @@ import { fetchPublishedData, KEY_ADMIN_DRAFT, loadAdminDraft, loadDataForTV } fr
 import { TickerController } from './ticker.js';
 import {
   buildYouTubeEmbedUrl,
+  buildYouTubeLiveEmbedUrl,
   createIcon,
   el,
   formatDayNameWIB,
@@ -36,6 +37,15 @@ import {
   pad2,
   stableHash
 } from './utils.js';
+
+export function isLiveModeActiveForScreen(settings = {}, screenConfig = {}) {
+  const live = settings?.liveStream;
+  if (!live || !live.enabled) return false;
+  if (!buildYouTubeLiveEmbedUrl(live.url)) return false;
+  const targets = Array.isArray(live.targetScreens) ? live.targetScreens.filter(Boolean) : [];
+  if (targets.length === 0) return true;
+  return targets.includes(screenConfig?.id || 'default');
+}
 
 export function resolveEffectiveScreenLayout(settings = {}, screenConfig = {}) {
   const globalLayout = settings?.layout || {};
@@ -156,7 +166,10 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   screenConfig = resolveScreenConfig(currentData, requestedScreenId);
 
   const initialEffLayout = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
-  let isMuted = !initialEffLayout.videoAudioEnabled;
+  const initialLiveActive = isLiveModeActiveForScreen(currentData.settings, screenConfig);
+  let isMuted = initialLiveActive
+    ? !Boolean(currentData.settings?.liveStream?.enableAudio)
+    : !initialEffLayout.videoAudioEnabled;
 
   // Bangun kerangka TV 100vw x 100vh
   const shell = el('div', { className: 'tv-shell' });
@@ -184,7 +197,14 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     text: currentData.settings?.displayTitle || 'TV Informasi Kampus'
   });
 
-  const titleRowChildren = [titleEl];
+  const liveHeaderChip = el('span', {
+    className: `tv-live-header-chip ${initialLiveActive ? '' : 'hidden'}`
+  }, [
+    el('span', { className: 'tv-live-dot' }),
+    el('span', { text: 'SIARAN LANGSUNG' })
+  ]);
+
+  const titleRowChildren = [titleEl, liveHeaderChip];
   if (screenConfig.id && screenConfig.id !== 'default') {
     titleRowChildren.push(el('span', { className: 'tv-screen-chip', text: screenConfig.name || screenConfig.id }));
   }
@@ -281,7 +301,25 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   audioBtn.addEventListener('click', toggleAudio);
   syncAudioBtnUI();
 
+  const refreshLiveBtn = el('button', {
+    type: 'button',
+    className: `tv-ctrl-btn ${initialLiveActive ? '' : 'hidden'}`,
+    title: 'Muat Ulang Siaran Langsung',
+    onClick: () => {
+      if (isLiveModeActiveForScreen(currentData.settings, screenConfig)) {
+        renderCurrentMode();
+      }
+    }
+  }, [createIcon('refresh', 15), el('span', { text: 'Segarkan Live' })]);
+
+  const syncLiveChromeUI = () => {
+    const active = isLiveModeActiveForScreen(currentData.settings, screenConfig);
+    liveHeaderChip.classList.toggle('hidden', !active);
+    refreshLiveBtn.classList.toggle('hidden', !active);
+  };
+
   const hoverControls = el('div', { className: 'tv-hover-controls' }, [
+    refreshLiveBtn,
     audioBtn,
     el('button', {
       type: 'button',
@@ -423,6 +461,11 @@ export async function renderTVDashboard({ mountEl, route, router }) {
 
   // --- BUILD ROTATION CYCLE ---
   const computeModeCycle = () => {
+    // Jika Mode Siaran Langsung (Live Event) aktif untuk layar ini, kunci layar ke Live tanpa terpotong rotasi!
+    if (isLiveModeActiveForScreen(currentData.settings, screenConfig)) {
+      return ['live_event'];
+    }
+
     const dm = currentData.settings?.displayModes || {};
     const eff = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
     const alwaysMain = screenConfig.alwaysShowMainDashboard !== undefined
@@ -1045,13 +1088,119 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     }, ms);
   };
 
+  // --- RENDER MODE: SIARAN LANGSUNG (LIVE EVENT — ZOOM -> YOUTUBE LIVE) ---
+  const renderLiveEventStage = () => {
+    const live = currentData.settings?.liveStream || {};
+    const eff = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
+    applyLayoutVariables(shell, currentData.settings?.layout, eff);
+    mainEl.textContent = '';
+
+    const embedUrl = buildYouTubeLiveEmbedUrl(live.url, { muted: isMuted, enableJsApi: true, showControls: false });
+    if (!embedUrl) {
+      renderMainDashboardStage();
+      return;
+    }
+
+    const iframeEl = el('iframe', {
+      className: 'tv-media-iframe',
+      src: embedUrl,
+      title: live.title || 'Siaran Langsung Institut Teknologi PLN',
+      allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+      referrerpolicy: 'strict-origin-when-cross-origin'
+    });
+    activeFullscreenIframe = iframeEl;
+
+    const liveStage = el('div', { className: 'tv-media-stage' }, [
+      el('div', { className: 'tv-media-frame-16x9' },
+        el('div', { className: 'tv-video-aspect-16x9' }, iframeEl)
+      ),
+      el('div', { className: 'tv-live-badge-corner' }, [
+        el('span', { className: 'tv-live-dot' }),
+        el('span', { text: 'LIVE' })
+      ]),
+      live.showOverlayBar !== false && (live.title || live.subtitle)
+        ? el('div', { className: 'tv-media-caption-bar' }, [
+            el('div', {}, [
+              live.title ? el('div', { className: 'tv-media-caption-title', text: live.title }) : null,
+              live.subtitle ? el('div', { className: 'tv-media-caption-sub', text: live.subtitle }) : null
+            ]),
+            el('span', { className: 'tv-media-badge', text: 'Siaran Langsung' })
+          ])
+        : null
+    ]);
+
+    const liveLayout = live.layout || 'fullscreen';
+
+    // 1. Mode Cinema (Penuh Maksimal tanpa bar judul panel atas)
+    if (liveLayout === 'cinema') {
+      mainEl.className = 'tv-main mode-fullscreen-stage';
+      mainEl.appendChild(el('section', { className: 'tv-panel tv-live-cinema-panel', 'aria-label': 'Siaran Langsung ITPLN' }, liveStage));
+      return;
+    }
+
+    // 2. Mode Split (Panel Info Samping + Siaran Langsung 16:9)
+    if (liveLayout === 'split') {
+      const isCompactSide = eff.leftColumnWidth <= 32;
+      const isSplitRight = eff.preset === 'split_right';
+      const mainClasses = ['tv-main'];
+      if (isSplitRight) mainClasses.push('mode-split-right');
+      if (isCompactSide) mainClasses.push('compact-agenda');
+      mainEl.className = mainClasses.join(' ');
+
+      const sidePanel = el('section', { className: 'tv-panel', 'aria-label': 'Panel Informasi Pendamping' });
+      const livePanel = el('section', { className: 'tv-panel', 'aria-label': 'Siaran Langsung ITPLN' }, [
+        el('div', { className: 'tv-panel-header' }, [
+          el('div', { className: 'tv-panel-title-group' }, [
+            el('div', { className: 'tv-panel-accent', style: { background: '#DC2626' } }),
+            el('div', { className: 'tv-panel-title', text: 'SIARAN LANGSUNG' })
+          ]),
+          el('span', { className: 'tv-scope-badge', style: { background: '#FEE2E2', color: '#B91C1C' }, text: '● LIVE' })
+        ]),
+        liveStage
+      ]);
+
+      if (isSplitRight) {
+        mainEl.appendChild(livePanel);
+        mainEl.appendChild(sidePanel);
+      } else {
+        mainEl.appendChild(sidePanel);
+        mainEl.appendChild(livePanel);
+      }
+      mountSidePanel(sidePanel, eff.sidePanelMode, { compact: isCompactSide });
+      return;
+    }
+
+    // 3. Default: Mode Fullscreen Live + Header Panel
+    mainEl.className = 'tv-main mode-fullscreen-stage';
+    const livePanel = el('section', { className: 'tv-panel', 'aria-label': 'Siaran Langsung ITPLN' }, [
+      el('div', { className: 'tv-panel-header' }, [
+        el('div', { className: 'tv-panel-title-group' }, [
+          el('div', { className: 'tv-panel-accent', style: { background: '#DC2626' } }),
+          el('div', { className: 'tv-panel-title', text: live.title ? `SIARAN LANGSUNG — ${live.title}` : 'SIARAN LANGSUNG ITPLN' })
+        ]),
+        el('div', { className: 'tv-panel-meta' }, [
+          el('span', { className: 'tv-scope-badge', style: { background: '#FEE2E2', color: '#B91C1C' }, text: '● LIVE STREAMING' })
+        ])
+      ]),
+      liveStage
+    ]);
+    mainEl.appendChild(livePanel);
+  };
+
+  // --- RENDER CURRENT MODE ---
   const renderCurrentMode = () => {
     if (destroyed) return;
     teardownMainStage();
+    syncLiveChromeUI();
     modeCycle = computeModeCycle();
     if (modeIndex >= modeCycle.length) modeIndex = 0;
     const activeMode = modeCycle[modeIndex];
     const eff = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
+
+    if (activeMode === 'live_event') {
+      renderLiveEventStage();
+      return;
+    }
 
     if (activeMode === 'dashboard') {
       renderMainDashboardStage();
@@ -1120,6 +1269,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       const newsChanged = stableHash(prev.news) !== stableHash(fresh.news) ||
         stableHash(prev.settings?.news) !== stableHash(fresh.settings?.news);
       const igChanged = stableHash(prev.instagramPosts || []) !== stableHash(fresh.instagramPosts || []);
+      const liveChanged = stableHash(prev.settings?.liveStream || {}) !== stableHash(fresh.settings?.liveStream || {});
       const layoutChanged = stableHash(prev.settings?.layout) !== stableHash(fresh.settings?.layout);
       const modesChanged = stableHash(prev.settings?.displayModes) !== stableHash(fresh.settings?.displayModes) ||
         stableHash(prev.screens) !== stableHash(fresh.screens);
@@ -1158,9 +1308,12 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       if (igChanged && igSideCtrl) {
         igSideCtrl.render();
       }
-      if (modesChanged || layoutChanged) {
+      if (modesChanged || layoutChanged || liveChanged) {
         const effNext = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
-        isMuted = !effNext.videoAudioEnabled;
+        const liveNow = isLiveModeActiveForScreen(currentData.settings, screenConfig);
+        isMuted = liveNow
+          ? !Boolean(currentData.settings?.liveStream?.enableAudio)
+          : !effNext.videoAudioEnabled;
         syncAudioBtnUI();
         modeIndex = 0;
         renderCurrentMode();
@@ -1196,8 +1349,11 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     institutionEl.textContent = currentData.settings?.institutionName || 'Institut Teknologi PLN';
     titleEl.textContent = currentData.settings?.displayTitle || 'TV Informasi Kampus';
     const effDraft = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
+    const liveDraftNow = isLiveModeActiveForScreen(currentData.settings, screenConfig);
     applyLayoutVariables(shell, currentData.settings?.layout, effDraft);
-    isMuted = !effDraft.videoAudioEnabled;
+    isMuted = liveDraftNow
+      ? !Boolean(currentData.settings?.liveStream?.enableAudio)
+      : !effDraft.videoAudioEnabled;
     syncAudioBtnUI();
     if (newsMgr) {
       newsMgr.updateConfig({ newsSettings: currentData.settings?.news, manualNews: currentData.news });

@@ -263,6 +263,43 @@ export function buildYouTubeEmbedUrl(input, { loop = true, enableJsApi = true, m
   return `https://www.youtube.com/embed/${id}?${params.toString()}`;
 }
 
+/**
+ * Membangun URL embed khusus YouTube Live Streaming (Zoom -> Live on YouTube / OBS -> YouTube Live).
+ * Tidak memakai parameter loop=1 agar siaran langsung berjalan mulus tanpa restart/glitch.
+ * Mendukung: youtube.com/live/ID, youtube.com/watch?v=ID, youtu.be/ID, youtube.com/embed/ID,
+ * serta youtube.com/embed/live_stream?channel=UC...
+ */
+export function buildYouTubeLiveEmbedUrl(input, { muted = true, enableJsApi = true, showControls = false } = {}) {
+  if (typeof input !== 'string' || !input.trim()) return null;
+  const trimmed = input.trim();
+  const params = new URLSearchParams({
+    autoplay: '1',
+    mute: muted ? '1' : '0',
+    rel: '0',
+    modestbranding: '1',
+    playsinline: '1',
+    controls: showControls ? '1' : '0'
+  });
+  if (enableJsApi) {
+    params.set('enablejsapi', '1');
+    if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+      params.set('origin', window.location.origin);
+    }
+  }
+
+  // Dukungan channel live tetap (UC...)
+  const chMatch = trimmed.match(/youtube\.com\/(?:channel\/(UC[a-zA-Z0-9_-]{20,})\/live|embed\/live_stream\?channel=(UC[a-zA-Z0-9_-]{20,}))/i);
+  if (chMatch) {
+    const channelId = chMatch[1] || chMatch[2];
+    params.set('channel', channelId);
+    return `https://www.youtube.com/embed/live_stream?${params.toString()}`;
+  }
+
+  const id = extractYouTubeId(trimmed);
+  if (!id) return null;
+  return `https://www.youtube.com/embed/${id}?${params.toString()}`;
+}
+
 export function formatDurationReadable(seconds) {
   const sec = Math.max(0, Math.round(Number(seconds) || 0));
   const m = Math.floor(sec / 60);
@@ -388,7 +425,8 @@ const SVG_PATHS = {
   award: '<circle cx="12" cy="8" r="7"/><polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88"/>',
   externalLink: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
   volume2: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
-  volumeX: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>'
+  volumeX: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
+  radio: '<circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48-.01a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/>'
 };
 
 export function createIcon(name, size = 18, className = '') {

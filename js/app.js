@@ -67,6 +67,7 @@ const router = new HashRouter({
     '/admin': adminRouteHandler,
     '/admin/agenda': adminRouteHandler,
     '/admin/media': adminRouteHandler,
+    '/admin/live': adminRouteHandler,
     '/admin/news': adminRouteHandler,
     '/admin/ticker': adminRouteHandler,
     '/admin/announcements': adminRouteHandler,

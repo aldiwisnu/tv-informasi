@@ -68,6 +68,16 @@ export function getDefaultSettings() {
       limit: 6,
       refreshIntervalMinutes: 15
     },
+    liveStream: {
+      enabled: false,
+      title: '',
+      subtitle: '',
+      url: '',
+      layout: 'fullscreen',
+      targetScreens: [],
+      enableAudio: false,
+      showOverlayBar: true
+    },
     refreshIntervalSeconds: 60
   };
 }
@@ -221,7 +231,8 @@ export function normalizeContentData(raw) {
       ...(data.settings?.displayModes || {})
     },
     ticker: { ...defaults.ticker, ...(data.settings?.ticker || {}) },
-    news: { ...defaults.news, ...(data.settings?.news || {}) }
+    news: { ...defaults.news, ...(data.settings?.news || {}) },
+    liveStream: { ...defaults.liveStream, ...(data.settings?.liveStream || {}) }
   };
   // Migrasi otomatis logo placeholder lama ke logo resmi PNG ITPLN
   if (!data.settings.logoUrl || data.settings.logoUrl === './assets/images/logo-itpln.svg') {

@@ -53,6 +53,7 @@ import {
 import {
   addDaysToDateStr,
   buildYouTubeEmbedUrl,
+  buildYouTubeLiveEmbedUrl,
   confirmDialog,
   createIcon,
   DAYS_INDO,
@@ -83,6 +84,7 @@ const MENU_ITEMS = [
   { path: '/admin', label: 'Overview', icon: 'dashboard' },
   { path: '/admin/agenda', label: 'Agenda Pimpinan', icon: 'calendar' },
   { path: '/admin/media', label: 'Multimedia', icon: 'film' },
+  { path: '/admin/live', label: 'Siaran Langsung', icon: 'radio' },
   { path: '/admin/news', label: 'Berita & Instagram', icon: 'newspaper' },
   { path: '/admin/ticker', label: 'Running Text', icon: 'megaphone' },
   { path: '/admin/announcements', label: 'Pengumuman Prioritas', icon: 'bell' },
@@ -210,7 +212,10 @@ export async function renderAdminApp({ mountEl, route, router }) {
           }
         }, [
           createIcon(item.icon, 18),
-          el('span', { text: item.label })
+          el('span', { className: 'flex-1 text-left', text: item.label }),
+          (item.path === '/admin/live' && adminStore.draft?.settings?.liveStream?.enabled)
+            ? el('span', { className: 'px-1.5 py-0.5 text-[10px] font-extrabold rounded-full bg-red-600 text-white tracking-wider', text: 'LIVE' })
+            : null
         ])
       )
     );
@@ -370,6 +375,8 @@ export async function renderAdminApp({ mountEl, route, router }) {
       contentContainer.appendChild(buildAgendaView(viewCtx));
     } else if (activePath === '/admin/media') {
       contentContainer.appendChild(buildMediaView(viewCtx));
+    } else if (activePath === '/admin/live') {
+      contentContainer.appendChild(buildLiveStreamView(viewCtx));
     } else if (activePath === '/admin/news') {
       contentContainer.appendChild(buildNewsView(viewCtx));
     } else if (activePath === '/admin/ticker') {
@@ -466,6 +473,43 @@ function buildOverviewView({ rerender, router }) {
         style: { backgroundColor: accent, color: '#035B71' }
       }, createIcon(iconName, 20))
     ]);
+
+  const liveCfg = data.settings?.liveStream || {};
+  const liveActiveBanner = liveCfg.enabled
+    ? el('div', { className: 'card p-4 mb-4 border-red-300 bg-red-50 flex flex-wrap items-center justify-between gap-3' }, [
+        el('div', { className: 'flex items-center gap-3 min-w-0' }, [
+          el('span', { className: 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 text-white text-xs font-extrabold tracking-wider flex-shrink-0' }, [
+            el('span', { className: 'w-2 h-2 rounded-full bg-white animate-pulse' }),
+            el('span', { text: 'LIVE ON AIR' })
+          ]),
+          el('div', { className: 'min-w-0' }, [
+            el('div', { className: 'text-sm font-extrabold text-red-900 truncate', text: liveCfg.title || 'Mode Siaran Langsung Sedang Aktif' }),
+            el('div', {
+              className: 'text-xs text-red-700',
+              text: (liveCfg.targetScreens?.length)
+                ? `Target layar: ${liveCfg.targetScreens.join(', ')} • Klik kelola untuk mematikan setelah acara selesai.`
+                : 'Target: SEMUA layar TV kampus terkunci ke siaran langsung. Matikan setelah acara selesai.'
+            })
+          ])
+        ]),
+        el('div', { className: 'flex flex-wrap gap-2' }, [
+          el('button', {
+            type: 'button',
+            className: 'btn btn-outline btn-sm',
+            onClick: () => router.navigate('/admin/live')
+          }, [createIcon('radio', 14), el('span', { text: 'Kelola Live' })]),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-danger btn-sm',
+            onClick: () => {
+              adminStore.draft.settings.liveStream.enabled = false;
+              commitDraft(true, 'Mode Siaran Langsung dimatikan. Publikasikan ke GitHub agar TV kembali normal.');
+              rerender();
+            }
+          }, [createIcon('x', 14), el('span', { text: 'Matikan Live' })])
+        ])
+      ])
+    : null;
 
   const statsGrid = el('div', { className: 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4' }, [
     statCard('Agenda Hari Ini', todayAgendas.length, `Total semua agenda: ${data.agendas.length}`, '#E0F2FE', 'calendar', '/admin/agenda'),
@@ -586,7 +630,261 @@ function buildOverviewView({ rerender, router }) {
     ])
   ]) : null;
 
-  return el('div', {}, [statsGrid, quickActions, demoCard]);
+  return el('div', {}, [liveActiveBanner, statsGrid, quickActions, demoCard]);
+}
+
+/* ==========================================================================
+   3B. SIARAN LANGSUNG (LIVE STREAMING / ZOOM -> YOUTUBE LIVE) VIEW
+   ========================================================================== */
+function buildLiveStreamView({ rerender, router }) {
+  if (!adminStore.draft.settings.liveStream) {
+    adminStore.draft.settings.liveStream = {
+      enabled: false,
+      title: '',
+      subtitle: '',
+      url: '',
+      layout: 'fullscreen',
+      targetScreens: [],
+      enableAudio: false,
+      showOverlayBar: true
+    };
+  }
+  const live = adminStore.draft.settings.liveStream;
+  const screens = adminStore.draft.screens || [];
+  const isCurrentlyLive = Boolean(live.enabled && buildYouTubeLiveEmbedUrl(live.url));
+
+  const urlIn = el('input', {
+    type: 'text',
+    className: 'form-input',
+    value: live.url || '',
+    placeholder: 'Tempel link YouTube Live, misal: https://www.youtube.com/live/xxxxxxxxxxx atau https://www.youtube.com/watch?v=...'
+  });
+  const titleIn = el('input', {
+    type: 'text',
+    className: 'form-input',
+    value: live.title || '',
+    placeholder: 'Misal: Townhall Meeting : Strategic Partnership'
+  });
+  const subIn = el('input', {
+    type: 'text',
+    className: 'form-input',
+    value: live.subtitle || '',
+    placeholder: 'Misal: Siaran Langsung Zoom / YouTube Official ITPLN (Opsional)'
+  });
+  const layoutSel = el('select', { className: 'form-select' }, [
+    el('option', { value: 'fullscreen', text: 'Layar Penuh + Header Panel (16:9 Besar + Header & Running Text)', selected: (live.layout || 'fullscreen') === 'fullscreen' }),
+    el('option', { value: 'cinema', text: 'Layar Penuh Maksimal / Cinema (Video Live Paling Besar)', selected: live.layout === 'cinema' }),
+    el('option', { value: 'split', text: 'Split 2 Kolom (Siaran Live + Panel Info Samping Tetap Tampil)', selected: live.layout === 'split' })
+  ]);
+  const overlayCb = el('input', { type: 'checkbox', checked: live.showOverlayBar !== false });
+  const audioCb = el('input', { type: 'checkbox', checked: Boolean(live.enableAudio) });
+
+  const selectedTargets = Array.isArray(live.targetScreens) ? live.targetScreens : [];
+  const screenCbs = screens.map((sc) => {
+    const cb = el('input', { type: 'checkbox', checked: selectedTargets.includes(sc.id) });
+    return {
+      id: sc.id,
+      cb,
+      node: el('label', { className: 'inline-flex items-center gap-1.5 text-xs bg-[#F3F6FA] border border-[#D9E2EC] px-2.5 py-1.5 rounded-lg cursor-pointer' }, [
+        cb,
+        el('span', { text: `${sc.name} (${sc.id})` })
+      ])
+    };
+  });
+
+  const urlCheckBadge = el('div', { className: 'text-xs font-semibold' });
+  const previewContainer = el('div', { className: 'w-full aspect-video rounded-lg overflow-hidden bg-[#022C38] border border-[#D9E2EC] flex items-center justify-center' });
+
+  const renderPreviewFrame = (forceLoad = false) => {
+    const embedUrl = buildYouTubeLiveEmbedUrl(urlIn.value.trim(), { muted: true, enableJsApi: false, showControls: true });
+    if (!urlIn.value.trim()) {
+      urlCheckBadge.className = 'text-xs text-[#52607A]';
+      urlCheckBadge.textContent = 'Tempel link YouTube Live (Publik maupun Tidak Publik / Unlisted dari Zoom).';
+      previewContainer.textContent = '';
+      previewContainer.appendChild(el('div', { className: 'text-center text-white/70 p-6 space-y-2' }, [
+        el('div', { className: 'flex justify-center' }, createIcon('radio', 36)),
+        el('div', { className: 'text-sm font-bold', text: 'Belum ada link YouTube Live' }),
+        el('div', { className: 'text-xs text-white/55', text: 'Masukkan URL YouTube Live di atas untuk melihat preview siaran langsung.' })
+      ]));
+      return;
+    }
+
+    if (!embedUrl) {
+      urlCheckBadge.className = 'text-xs font-bold text-red-600';
+      urlCheckBadge.textContent = 'URL YouTube Live belum valid. Gunakan format https://youtube.com/live/..., https://youtube.com/watch?v=..., atau https://youtu.be/...';
+      previewContainer.textContent = '';
+      previewContainer.appendChild(el('div', { className: 'text-center text-red-300 text-xs font-semibold p-6', text: 'Format URL YouTube belum dikenali.' }));
+      return;
+    }
+
+    urlCheckBadge.className = 'text-xs font-bold text-emerald-700';
+    urlCheckBadge.textContent = '✓ Link YouTube Live valid dan siap ditayangkan di layar TV.';
+    if (forceLoad || live.enabled) {
+      previewContainer.textContent = '';
+      previewContainer.appendChild(el('iframe', {
+        src: embedUrl,
+        title: 'Preview Siaran Langsung ITPLN',
+        className: 'w-full h-full border-0',
+        allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+        referrerpolicy: 'strict-origin-when-cross-origin'
+      }));
+    } else {
+      previewContainer.textContent = '';
+      previewContainer.appendChild(el('div', { className: 'text-center text-white/85 p-6 space-y-3' }, [
+        el('div', { className: 'text-sm font-bold', text: 'Stream Siap Diuji' }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-toska btn-sm',
+          onClick: () => renderPreviewFrame(true)
+        }, [createIcon('play', 14), el('span', { text: 'Muat Preview Siaran Langsung' })])
+      ]));
+    }
+  };
+
+  urlIn.addEventListener('input', () => renderPreviewFrame(false));
+  renderPreviewFrame(Boolean(live.url));
+
+  const saveLiveState = (nextEnabled, successMsg) => {
+    const cleanUrl = urlIn.value.trim();
+    if (nextEnabled && !buildYouTubeLiveEmbedUrl(cleanUrl)) {
+      showToast('Masukkan link YouTube Live yang valid sebelum mengaktifkan Mode Live.', 'error', 4500);
+      return false;
+    }
+    if (cleanUrl && !isSafeMediaUrl(cleanUrl)) {
+      showToast('Protokol URL tidak aman.', 'error');
+      return false;
+    }
+    adminStore.draft.settings.liveStream = {
+      enabled: Boolean(nextEnabled),
+      title: titleIn.value.trim(),
+      subtitle: subIn.value.trim(),
+      url: cleanUrl,
+      layout: layoutSel.value || 'fullscreen',
+      targetScreens: screenCbs.filter((x) => x.cb.checked).map((x) => x.id),
+      enableAudio: audioCb.checked,
+      showOverlayBar: overlayCb.checked
+    };
+    commitDraft(true, successMsg);
+    rerender();
+    return true;
+  };
+
+  // Status Banner Utama
+  const statusCard = el('div', {
+    className: `card p-5 flex flex-wrap items-center justify-between gap-4 ${isCurrentlyLive ? 'border-red-300 bg-red-50/70' : 'border-[#D9E2EC]'}`
+  }, [
+    el('div', { className: 'flex items-center gap-3.5' }, [
+      el('div', {
+        className: `w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 ${isCurrentlyLive ? 'bg-red-600 text-white' : 'bg-[#E8F5F7] text-[#035B71]'}`
+      }, createIcon('radio', 24)),
+      el('div', {}, [
+        el('div', { className: 'flex items-center gap-2 flex-wrap' }, [
+          el('h2', { className: 'text-base font-extrabold text-[#172033]', text: 'Kontrol Siaran Langsung (Live Event)' }),
+          isCurrentlyLive
+            ? formatStatusChip('● SEDANG LIVE (ON AIR)', 'red')
+            : formatStatusChip('STANDBY (Playlist Normal)', 'slate')
+        ]),
+        el('p', {
+          className: 'text-xs text-[#52607A] mt-0.5',
+          text: isCurrentlyLive
+            ? 'Layar TV target sedang dikunci ke siaran langsung tanpa terpotong rotasi slide. Klik "Matikan Mode Live" bila acara selesai.'
+            : 'Aktifkan saat ada Townhall Meeting, Wisuda, Kuliah Umum, atau Zoom Live on YouTube agar layar TV langsung mengunci ke siaran.'
+        })
+      ])
+    ]),
+    el('div', { className: 'flex flex-wrap gap-2' }, [
+      isCurrentlyLive
+        ? el('button', {
+            type: 'button',
+            className: 'btn btn-danger',
+            onClick: () => saveLiveState(false, 'Mode Siaran Langsung dimatikan. Klik "Publikasikan ke GitHub" agar TV kembali ke playlist normal.')
+          }, [createIcon('x', 16), el('span', { text: 'Matikan Mode Live' })])
+        : el('button', {
+            type: 'button',
+            className: 'btn btn-danger',
+            onClick: () => saveLiveState(true, 'Mode Siaran Langsung AKTIF di draft! Cek Preview TV lalu klik "Publikasikan ke GitHub" agar tayang di seluruh TV.')
+          }, [createIcon('radio', 16), el('span', { text: 'Aktifkan Mode Live' })]),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-outline',
+        onClick: () => router.navigate('/tv', { preview: '1', screen: adminStore.previewState.screenId || 'default' })
+      }, [createIcon('tv', 16), el('span', { text: 'Preview Live di TV' })]),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-primary',
+        onClick: () => openGitHubPublishModal(rerender)
+      }, [createIcon('upload', 16), el('span', { text: 'Publikasikan ke GitHub' })])
+    ])
+  ]);
+
+  // Form Pengaturan Siaran Langsung
+  const formCard = el('div', { className: 'card p-5 space-y-4' }, [
+    el('div', { className: 'flex items-center justify-between border-b border-[#D9E2EC] pb-3' }, [
+      el('h3', { className: 'text-sm font-extrabold text-[#035B71]', text: 'Konfigurasi Stream YouTube Live / Zoom' }),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-toska btn-sm',
+        onClick: () => saveLiveState(live.enabled, 'Pengaturan Siaran Langsung disimpan ke draft.')
+      }, [createIcon('checkCircle', 14), el('span', { text: 'Simpan Pengaturan Live' })])
+    ]),
+    el('div', { className: 'space-y-1.5' }, [
+      el('label', { className: 'block text-xs font-bold text-[#035B71]', text: 'Link YouTube Live (Publik atau Tidak Publik / Unlisted) *' }),
+      urlIn,
+      urlCheckBadge
+    ]),
+    el('div', { className: 'grid grid-cols-1 md:grid-cols-2 gap-4' }, [
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Judul Acara Siaran Langsung' }), titleIn]),
+      el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Subjudul / Keterangan (Opsional)' }), subIn])
+    ]),
+    el('div', {}, [
+      el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Tata Letak Layar TV Saat Live' }),
+      layoutSel
+    ]),
+    el('div', { className: 'space-y-1.5' }, [
+      el('label', { className: 'block text-xs font-bold text-[#52607A]', text: 'Target Layar TV (kosongkan semua = tayang di SEMUA TV kampus)' }),
+      el('div', { className: 'flex flex-wrap gap-2' }, screenCbs.map((x) => x.node))
+    ]),
+    el('div', { className: 'flex flex-wrap gap-6 pt-1' }, [
+      el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [
+        overlayCb,
+        el('span', { text: 'Tampilkan strip judul acara di bagian bawah video' })
+      ]),
+      el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold text-[#035B71] cursor-pointer' }, [
+        audioCb,
+        el('span', { text: 'Nyalakan suara otomatis (untuk PC/TV Kiosk dengan speaker)' })
+      ])
+    ])
+  ]);
+
+  // Preview & Panduan Zoom -> YouTube Live
+  const previewCard = el('div', { className: 'card p-5 space-y-3' }, [
+    el('div', { className: 'flex items-center justify-between' }, [
+      el('h3', { className: 'text-sm font-extrabold text-[#035B71]', text: 'Preview Langsung Stream' }),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-outline btn-sm',
+        onClick: () => renderPreviewFrame(true)
+      }, [createIcon('refresh', 14), el('span', { text: 'Muat Ulang Preview' })])
+    ]),
+    previewContainer,
+    el('div', { className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] p-3.5 text-xs text-[#035B71] space-y-1.5' }, [
+      el('div', { className: 'font-extrabold', text: 'Panduan Cepat: Menampilkan Zoom ke TV Informasi ITPLN' }),
+      el('ol', { className: 'list-decimal list-inside space-y-1 text-[#172033]' }, [
+        el('li', { text: 'Di Zoom (Host/Co-Host): klik More (...) → Live on YouTube → pilih channel @itplntv → set privasi "Tidak publik (Unlisted)" bila acara internal.' }),
+        el('li', { text: 'Salin URL YouTube Live tersebut, tempel di kolom Link YouTube Live di atas, lalu klik "Aktifkan Mode Live" → "Publikasikan ke GitHub".' }),
+        el('li', { text: 'Dalam ≤ 60 detik seluruh TV kampus target otomatis menampilkan siaran langsung Zoom! Untuk menyalakan suara di TV, klik tombol "Suara" atau tekan huruf M.' }),
+        el('li', { text: 'Setelah acara selesai, klik "Matikan Mode Live" → "Publikasikan ke GitHub" agar TV otomatis kembali ke jadwal normal.' })
+      ])
+    ])
+  ]);
+
+  return el('div', { className: 'space-y-4' }, [
+    statusCard,
+    el('div', { className: 'grid grid-cols-1 xl:grid-cols-2 gap-4 items-start' }, [
+      formCard,
+      previewCard
+    ])
+  ]);
 }
 
 function syncDemoAgendasToToday(draft) {
