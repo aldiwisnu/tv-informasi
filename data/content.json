@@ -1,6 +1,6 @@
 {
-  "version": 16,
-  "updatedAt": "2026-12-11T02:27:15.009Z",
+  "version": 17,
+  "updatedAt": "2026-12-11T02:27:56.783Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -80,7 +80,9 @@
       "subtitle": "",
       "url": "https://youtube.com/live/gHAz0JJEAWQ?feature=share",
       "layout": "fullscreen",
-      "targetScreens": [],
+      "targetScreens": [
+        "lobi2"
+      ],
       "enableAudio": false,
       "showOverlayBar": true
     },
