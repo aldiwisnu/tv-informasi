@@ -1,6 +1,6 @@
 {
-  "version": 12,
-  "updatedAt": "2026-12-11T00:50:01.124Z",
+  "version": 13,
+  "updatedAt": "2026-12-11T00:55:09.947Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -213,7 +213,7 @@
       "type": "youtube",
       "category": "Video Profil",
       "url": "https://youtu.be/qd6OuLsuo88",
-      "duration": 25,
+      "duration": 300,
       "order": 1,
       "startDate": "2026-01-01",
       "endDate": "2027-12-31",
@@ -222,7 +222,7 @@
       "isDemo": false,
       "description": "",
       "eventId": "evt-01",
-      "playUntilEnd": true
+      "playUntilEnd": false
     },
     {
       "id": "med-pos-01",
@@ -310,6 +310,24 @@
       "orientation": "landscape",
       "active": false,
       "isDemo": true
+    },
+    {
+      "id": "med-mxi9uh14-3m8rg",
+      "title": "Townhall Meeting",
+      "subtitle": "",
+      "description": "",
+      "type": "poster",
+      "category": "Poster Kegiatan",
+      "url": "./assets/posters/whatsapp-image-2026-12-10-at-16.21.11.jpeg",
+      "eventId": "evt-01",
+      "duration": 60,
+      "playUntilEnd": false,
+      "order": 2,
+      "startDate": "2026-12-11",
+      "endDate": "2027-02-09",
+      "orientation": "auto",
+      "active": true,
+      "isDemo": false
     }
   ],
   "news": [
