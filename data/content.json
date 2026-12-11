@@ -1,6 +1,6 @@
 {
-  "version": 14,
-  "updatedAt": "2026-12-11T00:56:03.600Z",
+  "version": 15,
+  "updatedAt": "2026-12-11T00:58:25.845Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -583,13 +583,14 @@
       "id": "lobi2",
       "name": "Lobby Timur",
       "location": "timur",
-      "layoutPreset": "split_right",
+      "layoutPreset": "media_only",
       "leftColumnWidth": 40,
       "agendaSlideInterval": 60,
       "agendaSlideDuration": 15,
       "leaderFilter": [],
       "mediaIds": [
-        "med-vid-01"
+        "med-vid-01",
+        "med-mxi9uh14-3m8rg"
       ],
       "tickerIds": [],
       "alwaysShowMainDashboard": true,
