@@ -1,6 +1,6 @@
 {
-  "version": 15,
-  "updatedAt": "2026-12-11T00:58:25.845Z",
+  "version": 16,
+  "updatedAt": "2026-12-11T02:27:15.009Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -73,6 +73,16 @@
       "wpApiEndpoint": "https://itpln.ac.id/wp-json/wp/v2/posts",
       "limit": 6,
       "refreshIntervalMinutes": 15
+    },
+    "liveStream": {
+      "enabled": true,
+      "title": "Townhall Meeting",
+      "subtitle": "",
+      "url": "https://youtube.com/live/gHAz0JJEAWQ?feature=share",
+      "layout": "fullscreen",
+      "targetScreens": [],
+      "enableAudio": false,
+      "showOverlayBar": true
     },
     "refreshIntervalSeconds": 60
   },
