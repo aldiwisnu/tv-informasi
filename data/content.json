@@ -1,6 +1,6 @@
 {
-  "version": 17,
-  "updatedAt": "2026-12-11T02:27:56.783Z",
+  "version": 18,
+  "updatedAt": "2026-12-11T02:30:05.535Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -608,7 +608,7 @@
       "alwaysShowMainDashboard": true,
       "active": true,
       "sidePanelMode": "countdown_agenda",
-      "videoAudioEnabled": true,
+      "videoAudioEnabled": false,
       "agendaAfterFullCycle": true,
       "mediaDurations": {}
     }
