@@ -807,7 +807,12 @@ function buildLiveStreamView({ rerender, router }) {
       el('button', {
         type: 'button',
         className: 'btn btn-outline',
-        onClick: () => router.navigate('/tv', { preview: '1', screen: adminStore.previewState.screenId || 'default' })
+        onClick: () => {
+          const checkedTargets = screenCbs.filter((x) => x.cb.checked).map((x) => x.id);
+          const targetScreen = checkedTargets[0] || (live.targetScreens?.[0]) || adminStore.previewState.screenId || 'default';
+          adminStore.previewState.screenId = targetScreen;
+          router.navigate('/tv', { preview: '1', screen: targetScreen });
+        }
       }, [createIcon('tv', 16), el('span', { text: 'Preview Live di TV' })]),
       el('button', {
         type: 'button',
