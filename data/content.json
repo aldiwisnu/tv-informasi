@@ -1,6 +1,6 @@
 {
-  "version": 11,
-  "updatedAt": "2026-12-11T00:47:44.446Z",
+  "version": 12,
+  "updatedAt": "2026-12-11T00:50:01.124Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -446,8 +446,8 @@
   "events": [
     {
       "id": "evt-01",
-      "title": "[COBA] Coffee Morning & Townhall Meeting",
-      "subtitle": "Menuju Hari Pelaksanaan Prosesi Wisuda",
+      "title": "Townhall Meeting 2026",
+      "subtitle": "Pembukaan Penerimaan Mahasiswa Baru 2027",
       "targetDate": "2026-12-11T08:00:00+07:00",
       "location": "Lobby Timur ITPLN",
       "active": true,
