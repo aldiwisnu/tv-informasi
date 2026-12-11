@@ -22,6 +22,7 @@ import {
   selectActivePlaylist
 } from './media.js';
 import { NewsFeedManager, NewsSidebarController } from './news.js';
+import { PrayerWidgetController } from './prayer.js';
 import { fetchPublishedData, KEY_ADMIN_DRAFT, loadAdminDraft, loadDataForTV } from './storage.js';
 import { TickerController } from './ticker.js';
 import {
@@ -126,6 +127,7 @@ function resolveScreenConfig(data, screenId) {
 
 export async function renderTVDashboard({ mountEl, route, router }) {
   const previewMode = route?.params?.preview === '1' || route?.params?.preview === 'true';
+  const testAdzanMode = route?.params?.testadzan === '1' || route?.params?.testadzan === 'true';
   const requestedScreenId = route?.params?.screen || 'default';
 
   let destroyed = false;
@@ -146,6 +148,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
   let miniCdTimer = null;
   let mediaCtrl = null;
   let tickerCtrl = null;
+  let prayerCtrl = null;
   let newsMgr = null;
   let activeFullscreenIframe = null;
 
@@ -219,6 +222,8 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     statusLabel
   ]);
 
+  const prayerSlot = el('div', { className: 'tv-prayer-slot' });
+
   const dayEl = el('div', { className: 'tv-day-name' });
   const fullDateEl = el('div', { className: 'tv-full-date' });
   const clockEl = el('div', { className: 'tv-clock-time tabular-nums', text: '--:--:--' });
@@ -232,6 +237,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       ])
     ]),
     el('div', { className: 'tv-header-right' }, [
+      prayerSlot,
       statusPill,
       el('div', { className: 'tv-datetime-box' }, [
         el('div', { className: 'tv-date-block' }, [dayEl, fullDateEl]),
@@ -385,6 +391,15 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     screenConfig
   });
   tickerCtrl.render();
+
+  // --- JADWAL SHOLAT & PERINGATAN ADZAN (3 MENIT KANAN ATAS) ---
+  prayerCtrl = new PrayerWidgetController({
+    headerSlotEl: prayerSlot,
+    alertMountEl: shell,
+    settings: currentData.settings,
+    testAdzan: testAdzanMode
+  });
+  prayerCtrl.start();
 
   // --- HELPER CLEANUP MODE AKTIF ---
   const destroyActiveSideViews = () => {
@@ -1270,6 +1285,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
         stableHash(prev.settings?.news) !== stableHash(fresh.settings?.news);
       const igChanged = stableHash(prev.instagramPosts || []) !== stableHash(fresh.instagramPosts || []);
       const liveChanged = stableHash(prev.settings?.liveStream || {}) !== stableHash(fresh.settings?.liveStream || {});
+      const prayerChanged = stableHash(prev.settings?.prayer || {}) !== stableHash(fresh.settings?.prayer || {});
       const layoutChanged = stableHash(prev.settings?.layout) !== stableHash(fresh.settings?.layout);
       const modesChanged = stableHash(prev.settings?.displayModes) !== stableHash(fresh.settings?.displayModes) ||
         stableHash(prev.screens) !== stableHash(fresh.screens);
@@ -1307,6 +1323,9 @@ export async function renderTVDashboard({ mountEl, route, router }) {
       }
       if (igChanged && igSideCtrl) {
         igSideCtrl.render();
+      }
+      if (prayerChanged && prayerCtrl) {
+        prayerCtrl.updateSettings(currentData.settings);
       }
       if (modesChanged || layoutChanged || liveChanged) {
         const effNext = resolveEffectiveScreenLayout(currentData.settings, screenConfig);
@@ -1361,6 +1380,9 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     if (tickerCtrl) {
       tickerCtrl.updateData({ announcements: currentData.announcements, settings: currentData.settings, screenConfig });
     }
+    if (prayerCtrl) {
+      prayerCtrl.updateSettings(currentData.settings);
+    }
     modeIndex = 0;
     renderCurrentMode();
   };
@@ -1387,6 +1409,7 @@ export async function renderTVDashboard({ mountEl, route, router }) {
     if (refreshInterval) window.clearInterval(refreshInterval);
     teardownMainStage();
     if (tickerCtrl) tickerCtrl.destroy();
+    if (prayerCtrl) prayerCtrl.destroy();
     if (newsMgr) newsMgr.destroy();
     window.removeEventListener('online', onOnline);
     window.removeEventListener('offline', onOffline);

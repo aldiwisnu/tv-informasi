@@ -27,6 +27,7 @@ import {
 } from './github.js';
 import { buildInstagramPostCard, extractInstagramEmbedUrl } from './instagram.js';
 import { fetchWordPressNews } from './news.js';
+import { fetchPrayerScheduleForDate, PRAYER_CITIES } from './prayer.js';
 import {
   clearAdminDraft,
   detectVersionConflict,
@@ -2743,6 +2744,49 @@ function buildSettingsView({ rerender, router }) {
   const wpLimitIn = el('input', { type: 'number', min: '1', max: '12', className: 'form-input', value: String(s.news.limit || 6) });
   const refreshIn = el('input', { type: 'number', min: '15', max: '600', className: 'form-input', value: String(s.refreshIntervalSeconds || 60) });
 
+  // Jadwal Sholat & Peringatan Adzan (WIB)
+  const prCfg = {
+    enabled: true,
+    cityId: '1301',
+    cityName: 'DKI Jakarta',
+    adzanDurationMinutes: 3,
+    offsetMinutes: 0,
+    lat: -6.1683,
+    lng: 106.7263,
+    ...(s.prayer || {})
+  };
+  const prayerEnableCb = el('input', { type: 'checkbox', checked: prCfg.enabled !== false });
+  const prayerCitySel = el('select', { className: 'form-select' },
+    PRAYER_CITIES.map((c) => el('option', { value: c.id, text: `${c.name} (Kemenag RI)`, selected: String(prCfg.cityId) === c.id }))
+  );
+  const prayerDurIn = el('input', { type: 'number', min: '1', max: '10', className: 'form-input', value: String(prCfg.adzanDurationMinutes || 3) });
+  const prayerOffsetIn = el('input', { type: 'number', min: '-10', max: '10', className: 'form-input', value: String(prCfg.offsetMinutes || 0) });
+
+  const prayerTodayStrip = el('div', {
+    className: 'rounded-lg bg-[#E8F5F7] border border-[#B2E4E7] px-3.5 py-2.5 text-xs text-[#035B71] flex flex-wrap items-center justify-between gap-2',
+    text: 'Memuat jadwal sholat hari ini (Kemenag RI)...'
+  });
+  const refreshPrayerPreview = async () => {
+    const picked = PRAYER_CITIES.find((c) => c.id === prayerCitySel.value) || PRAYER_CITIES[0];
+    const sched = await fetchPrayerScheduleForDate(getNowWIB().dateStr, {
+      cityId: picked.id,
+      cityName: picked.name,
+      lat: picked.lat,
+      lng: picked.lng
+    });
+    prayerTodayStrip.textContent = '';
+    prayerTodayStrip.appendChild(el('span', {
+      className: 'font-bold',
+      text: `Jadwal Hari Ini (${picked.name}): Subuh ${sched.subuh} • Dzuhur ${sched.dzuhur} • Ashar ${sched.ashar} • Maghrib ${sched.maghrib} • Isya ${sched.isya} WIB`
+    }));
+    prayerTodayStrip.appendChild(el('span', {
+      className: 'text-[11px] text-[#4C6773]',
+      text: sched.source === 'kemenag_api' ? 'Sumber: Kemenag RI (Online)' : (sched.source === 'aladhan_kemenag' ? 'Sumber: Kemenag Method 20' : 'Sumber: Kalkulasi Offline Kemenag')
+    }));
+  };
+  prayerCitySel.addEventListener('change', refreshPrayerPreview);
+  refreshPrayerPreview();
+
   const saveSettingsBtn = el('button', {
     type: 'button',
     className: 'btn btn-primary',
@@ -2800,6 +2844,17 @@ function buildSettingsView({ rerender, router }) {
       s.news.wpApiEndpoint = wpUrlIn.value.trim() || 'https://itpln.ac.id/wp-json/wp/v2/posts';
       s.news.limit = Math.max(1, Math.min(12, Number(wpLimitIn.value) || 6));
       s.refreshIntervalSeconds = Math.max(15, Number(refreshIn.value) || 60);
+
+      const pickedCity = PRAYER_CITIES.find((c) => c.id === prayerCitySel.value) || PRAYER_CITIES[0];
+      s.prayer = {
+        enabled: prayerEnableCb.checked,
+        cityId: pickedCity.id,
+        cityName: pickedCity.name,
+        lat: pickedCity.lat,
+        lng: pickedCity.lng,
+        adzanDurationMinutes: Math.max(1, Math.min(10, Number(prayerDurIn.value) || 3)),
+        offsetMinutes: Math.max(-10, Math.min(10, Number(prayerOffsetIn.value) || 0))
+      };
 
       commitDraft(true, 'Seluruh pengaturan berhasil disimpan ke draft lokal.');
       rerender();
@@ -3016,6 +3071,29 @@ function buildSettingsView({ rerender, router }) {
           el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold cursor-pointer' }, [wpEnableCb, el('span', { text: 'Aktifkan WordPress REST API itpln.ac.id' })]),
           el('div', { className: 'md:col-span-2' }, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Endpoint WordPress REST API' }), wpUrlIn])
         ])
+      ]),
+      el('div', { className: 'border-t border-[#D9E2EC] pt-4 space-y-3' }, [
+        el('div', { className: 'flex flex-wrap items-center justify-between gap-2' }, [
+          el('h3', { className: 'text-sm font-extrabold text-[#035B71] inline-flex items-center gap-1.5' }, [
+            createIcon('moon', 15),
+            el('span', { text: 'Jadwal Sholat Selanjutnya & Peringatan Adzan (Kanan Atas)' })
+          ]),
+          el('button', {
+            type: 'button',
+            className: 'btn btn-outline btn-sm',
+            onClick: () => router.navigate('/tv', { preview: '1', screen: adminStore.previewState.screenId || 'default', testadzan: '1' })
+          }, [createIcon('eye', 14), el('span', { text: 'Uji Tampilan Peringatan Adzan di TV' })])
+        ]),
+        el('div', { className: 'grid grid-cols-1 md:grid-cols-4 gap-3 items-end' }, [
+          el('label', { className: 'inline-flex items-center gap-2 text-sm font-semibold text-[#035B71] cursor-pointer pb-2' }, [
+            prayerEnableCb,
+            el('span', { text: 'Tampilkan di Layar TV' })
+          ]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Wilayah Jadwal Sholat' }), prayerCitySel]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Durasi Peringatan Adzan (menit)' }), prayerDurIn]),
+          el('div', {}, [el('label', { className: 'block text-xs font-bold text-[#52607A] mb-1', text: 'Koreksi Menit (-10 s/d +10)' }), prayerOffsetIn])
+        ]),
+        prayerTodayStrip
       ])
     ]),
     screensCard,

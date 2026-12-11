@@ -78,6 +78,15 @@ export function getDefaultSettings() {
       enableAudio: false,
       showOverlayBar: true
     },
+    prayer: {
+      enabled: true,
+      cityId: '1301',
+      cityName: 'DKI Jakarta',
+      adzanDurationMinutes: 3,
+      offsetMinutes: 0,
+      lat: -6.1683,
+      lng: 106.7263
+    },
     refreshIntervalSeconds: 60
   };
 }
@@ -232,7 +241,8 @@ export function normalizeContentData(raw) {
     },
     ticker: { ...defaults.ticker, ...(data.settings?.ticker || {}) },
     news: { ...defaults.news, ...(data.settings?.news || {}) },
-    liveStream: { ...defaults.liveStream, ...(data.settings?.liveStream || {}) }
+    liveStream: { ...defaults.liveStream, ...(data.settings?.liveStream || {}) },
+    prayer: { ...defaults.prayer, ...(data.settings?.prayer || {}) }
   };
   // Migrasi otomatis logo placeholder lama ke logo resmi PNG ITPLN
   if (!data.settings.logoUrl || data.settings.logoUrl === './assets/images/logo-itpln.svg') {
