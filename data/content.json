@@ -1,6 +1,6 @@
 {
-  "version": 9,
-  "updatedAt": "2026-12-10T02:58:42.022Z",
+  "version": 10,
+  "updatedAt": "2026-12-11T00:45:53.487Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -9,6 +9,8 @@
     "githubRepoUrl": "https://github.com/aldiwisnu/tv-informasi",
     "layout": {
       "defaultPreset": "split",
+      "sidePanelMode": "all_info_cycle",
+      "videoAudioEnabled": false,
       "headerHeight": 10,
       "mainHeight": 84,
       "footerHeight": 6,
@@ -23,6 +25,7 @@
       "pageIntervalSeconds": 10,
       "hideCompleted": false,
       "mergeMultiLeader": true,
+      "fallbackToNewsAndInstagramWhenEmpty": true,
       "openEndedDurationMinutes": 120,
       "cycleScopes": [
         "today",
@@ -536,6 +539,27 @@
       "tickerIds": [],
       "alwaysShowMainDashboard": true,
       "active": true
+    },
+    {
+      "id": "lobi2",
+      "name": "Lobby Timur",
+      "location": "timur",
+      "layoutPreset": "split_right",
+      "leftColumnWidth": 40,
+      "agendaSlideInterval": 60,
+      "agendaSlideDuration": 15,
+      "leaderFilter": [],
+      "mediaIds": [
+        "med-vid-01"
+      ],
+      "tickerIds": [],
+      "alwaysShowMainDashboard": true,
+      "active": true,
+      "sidePanelMode": "countdown_agenda",
+      "videoAudioEnabled": true,
+      "agendaAfterFullCycle": true,
+      "mediaDurations": {}
     }
-  ]
+  ],
+  "instagramPosts": []
 }
