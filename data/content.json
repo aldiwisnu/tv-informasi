@@ -1,6 +1,6 @@
 {
-  "version": 10,
-  "updatedAt": "2026-12-11T00:45:53.487Z",
+  "version": 11,
+  "updatedAt": "2026-12-11T00:47:44.446Z",
   "settings": {
     "institutionName": "Institut Teknologi PLN",
     "displayTitle": "TV Informasi Kampus",
@@ -77,6 +77,27 @@
     "refreshIntervalSeconds": 60
   },
   "agendas": [
+    {
+      "id": "agd-mxi9myz3-5i790",
+      "date": "2026-12-11",
+      "startTime": "08:00",
+      "endTime": "11:00",
+      "title": "Townhall Meeting",
+      "location": "lobi",
+      "leaders": [
+        "Rektor",
+        "Wakil Rektor I",
+        "Wakil Rektor II",
+        "Wakil Rektor III",
+        "Wakil Rektor IV"
+      ],
+      "category": "Acara",
+      "priority": "urgent",
+      "published": true,
+      "cancelled": false,
+      "notes": "",
+      "isDemo": false
+    },
     {
       "id": "agd-01",
       "date": "2026-12-08",
